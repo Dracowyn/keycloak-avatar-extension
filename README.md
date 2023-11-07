@@ -1,95 +1,97 @@
-This is an updated keycloak avatar plugin compare from [thomasdarimont](https://github.com/mai1015/keycloak-avatar-minio-extension) and [mai1015](https://github.com/mai1015/keycloak-avatar-extension)
+这是一个新的Keycloak头像插件，与[thomasdarimont](https://github.com/mai1015/keycloak-avatar-minio-extension)和[mai1015](https://github.com/mai1015/keycloak-avatar-extension)进行了比较。
 
-## Config
+只在Keycloak 21版本上做过测试，其它版本未测试。
+
+## 配置
 ### spi.avatar-provider.config.
-| Key            | Type          | Description                                | Default     |
-| -------------- | ------------- | ------------------------------------------ | ----------- |
-| defaultAvatar  | ```string```  | URL for default avatar                     | ```/```     |
-| alwaysRedirect | ```boolean``` | Should always redirect to static image url | ```false``` |
-| defaultSize    | ```string```  | Default avatar size                        | ```lg```    |
-| storageService | ```string```  | Provider to store avatar files             | ```file```  |
+| 键                | 类型            | 描述                                | 默认值         |
+| ----------------- | --------------- | ----------------------------------- | -------------- |
+| defaultAvatar     | ```string```    | 默认头像的URL                        | ```/```        |
+| alwaysRedirect    | ```boolean```   | 是否始终重定向到静态图像URL          | ```false```    |
+| defaultSize       | ```string```    | 默认头像大小                          | ```lg```       |
+| storageService    | ```string```    | 存储头像文件的提供程序                | ```file```     |
 
 ### spi.avatar-storage.file.
-| Key            | Type         | Description                                   | Default                                             |
-| -------------- | ------------ | --------------------------------------------- | --------------------------------------------------- |
-| root           | ```string``` | FS storage root path                          | ```/```                                             |
-| route          | ```string``` | URL and path to avatar file (Not need change) | ```/{realm}/avatar/{avatar_id}/avatar-{size}.png``` |
-| baseurl        | ```string``` | Keycloak base url                             | ```/realms/```                                      |
-| default-avatar | ```string``` | Path to default avatar                        | ```/{realm}/avatar/default.png```                   |
+| 键            | 类型         | 描述                                     | 默认值                                              |
+| -------------- | ------------ | ---------------------------------------- | ---------------------------------------------------- |
+| root           | ```string``` | 文件存储根路径                           | ```/```                                              |
+| route          | ```string``` | 头像文件的URL和路径（无需更改）           | ```/{realm}/avatar/{avatar_id}/avatar-{size}.png```  |
+| baseurl        | ```string``` | Keycloak基本URL                          | ```/realms/```                                       |
+| default-avatar | ```string``` | 默认头像的路径                           | ```/{realm}/avatar/default.png```                    |
 
-## Api
-### Basic Parameters
-| Key    | Type                                                    | Description      | Default                    |
-| ------ | ------------------------------------------------------- | ---------------- | -------------------------- |
-| size   | ```enum<String>("xs", "sm", "md", "lg", "xl", "xxl")``` | Avatar file size | ```{Config.defaultSize}``` |
-| format | ```enum<String>("raw", "json")```                       | Response format  | ```raw```                  |
+## API
+### 基本参数
+| 键    | 类型                                                      | 描述            | 默认值                              |
+| ------ | --------------------------------------------------------- | --------------- | ----------------------------------- |
+| size   | ```enum<String>("xs", "sm", "md", "lg", "xl", "xxl")```   | 头像文件大小    | ```{Config.defaultSize}```          |
+| format | ```enum<String>("raw", "json")```                         | 响应格式        | ```raw```                          |
 
-### Get avatar by user id
-Request:
+### 通过用户ID获取头像
+请求:
 ```
 GET /realms/{realm}/avatar/by-userid/{user_id}
 ```
 
-Respose (While format=json):
+响应 (当format=json时):
 ```js
 {
     status: 1,
-    avatar: "", // avatar url for lg
-    avatar_tpl: "", // avatar url template, placeholder: %s
+    avatar: "", // lg尺寸的头像url
+    avatar_tpl: "", // 头像url模板，占位符：%s
 }
 ```
 
-### Get avatar by username
-Request:
+### 通过用户名获取头像
+请求:
 ```
 GET /realms/{realm}/avatar/by-username/{username}
 ```
 
-Respose (While format=json):
+响应 (当format=json时):
 ```js
 {
     status: 1,
-    avatar: "", // avatar url for lg
-    avatar_tpl: "", // avatar url template, placeholder: %s
+    avatar: "", // lg尺寸的头像url
+    avatar_tpl: "", // 头像url模板，占位符：%s
 }
 ```
 
-### Get avatar for current logined user
-Warning: This api should only be used in frontend of keycloak.
+### 获取当前登录用户的头像
+警告：此API仅应在Keycloak的前端使用。
 
-Request:
+请求:
 ```
 GET /realms/{realm}/avatar/by-username/{username}
 ```
 
-Respose (While format=json):
+响应 (当format=json时):
 ```js
 {
     status: 1,
-    avatar: "", // avatar url for lg
-    avatar_tpl: "", // avatar url template, placeholder: %s
+    avatar: "", // lg尺寸的头像url
+    avatar_tpl: "", // 头像url模板，占位符：%s
 }
 ```
 
-### Get default avatar
-Request:
+### 获取默认头像
+请求:
 ```
 GET /realms/{realm}/avatar/default
 ```
 
-Respose (While format=json):
+响应 (当format=json时):
 ```js
 {
     status: 1,
-    avatar: "", // avatar url for lg
-    avatar_tpl: "", // avatar url template, placeholder: %s
+    avatar: "", // lg尺寸的头像url
+    avatar_tpl: "", // 头像url模板，占位符：%s
 }
 ```
 
-### Set user avatar
-Request:
+### 设置用户头像
+请求:
 ```
-POST {Any endpoint for GET}
+POST {用于GET的任何端点}
 
-image=<image file>
+image=<图像文件>
 ```
