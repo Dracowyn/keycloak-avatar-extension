@@ -27,7 +27,9 @@ public class FSAvatarStorageConfig {
 
     private String getAvatarId(String realm, String userId) {
         String avatarId = ResUtils.md5(realm + userId);
-        if (avatarId == null) avatarId = userId;
+        if (avatarId == null) {
+            avatarId = userId;
+        }
         return avatarId;
     }
 

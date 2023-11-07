@@ -2,9 +2,9 @@ package cn.isekai.keycloak.avatar.utils;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -24,7 +24,7 @@ public class ResUtils {
 
     public static Response responseBadRequest(boolean isJson) {
         if (isJson) {
-            Map<String, Object> res = new HashMap<String, Object>();
+            Map<String, Object> res = new HashMap<>();
 
             res.put("status", 500);
             res.put("error", "bad request");
@@ -38,7 +38,7 @@ public class ResUtils {
 
     public static Response responseInternalServerError(boolean isJson) {
         if (isJson) {
-            Map<String, Object> res = new HashMap<String, Object>();
+            Map<String, Object> res = new HashMap<>();
 
             res.put("status", 500);
             res.put("error", "internal server error");
@@ -52,7 +52,7 @@ public class ResUtils {
 
     public static Response responseNotAuthorized(boolean isJson) {
         if (isJson) {
-            Map<String, Object> res = new HashMap<String, Object>();
+            Map<String, Object> res = new HashMap<>();
 
             res.put("status", 403);
             res.put("error", "access denied");
@@ -66,7 +66,7 @@ public class ResUtils {
 
     public static Response responseNotFound(boolean isJson) {
         if (isJson) {
-            Map<String, Object> res = new HashMap<String, Object>();
+            Map<String, Object> res = new HashMap<>();
 
             res.put("status", 404);
             res.put("error", "resource not found");

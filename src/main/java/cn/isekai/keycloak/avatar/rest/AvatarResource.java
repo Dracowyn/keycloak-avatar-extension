@@ -5,8 +5,11 @@ import cn.isekai.keycloak.avatar.spi.ConfigService;
 import cn.isekai.keycloak.avatar.storage.AvatarCropParams;
 import cn.isekai.keycloak.avatar.storage.AvatarStorageProvider;
 import cn.isekai.keycloak.avatar.utils.ResUtils;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.annotations.cache.Cache;
 import org.jboss.resteasy.annotations.cache.NoCache;
@@ -21,11 +24,6 @@ import org.keycloak.services.resources.admin.permissions.AdminPermissionEvaluato
 import org.keycloak.services.resources.admin.permissions.AdminPermissions;
 
 import javax.imageio.ImageIO;
-import javax.ws.rs.*;
-import javax.ws.rs.core.Context;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response;
-import javax.ws.rs.core.UriInfo;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -37,6 +35,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import static cn.isekai.keycloak.avatar.utils.ResUtils.*;
+
 
 @Path("/avatar")
 public class AvatarResource {
@@ -51,7 +50,7 @@ public class AvatarResource {
     protected static final String AVATAR_IMAGE_PARAMETER = "image";
     protected static final String AVATAR_CROP_PARAMETER = "crop";
 
-    private static final AppAuthManager appAuthManager = new AppAuthManager();
+    private static final AppAuthManager APP_AUTH_MANAGER = new AppAuthManager();
     private AdminPermissionEvaluator realmAuth;
 
     protected KeycloakSession session;
@@ -79,13 +78,13 @@ public class AvatarResource {
             return userId;
         } else {
             return String.format("%s-%s-%s-%s",
-                    hash.substring(0, 8),hash.substring(8, 16), hash.substring(16, 24), hash.substring(24, 32));
+                    hash.substring(0, 8), hash.substring(8, 16), hash.substring(16, 24), hash.substring(24, 32));
         }
     }
 
     private static AuthenticationManager.AuthResult checkUserAuthentication(KeycloakSession session) {
         RealmModel realm = session.getContext().getRealm();
-        AuthenticationManager.AuthResult authResult = appAuthManager.authenticateIdentityCookie(session, realm);
+        AuthenticationManager.AuthResult authResult = APP_AUTH_MANAGER.authenticateIdentityCookie(session, realm);
         if (authResult == null) {
             authResult = new AppAuthManager.BearerTokenAuthenticator(session).authenticate();
         }
@@ -114,8 +113,12 @@ public class AvatarResource {
     }
 
     public Response getUserAvatar(UserModel user, String size, boolean isJson) {
-        if (size == null) size = config.getDefaultSize();
-        if (user == null) return responseNotFound(isJson);
+        if (size == null) {
+            size = config.getDefaultSize();
+        }
+        if (user == null) {
+            return responseNotFound(isJson);
+        }
 
         if (!ConfigService.sizeList.containsKey(size)) {
             size = config.getDefaultSize();
@@ -157,7 +160,7 @@ public class AvatarResource {
             String avatarTpl = storageProvider.getAvatarURLTemplate(realmName, user.getId(), avatarId);
 
             if (avatarURL != null) {
-                Map<String, Object> res = new HashMap<String, Object>();
+                Map<String, Object> res = new HashMap<>();
                 res.put("status", 1);
                 res.put("avatar", avatarURL);
                 res.put("avatar_tpl", avatarTpl);
@@ -193,7 +196,9 @@ public class AvatarResource {
     }
 
     public Response uploadUserAvatar(UserModel user, MultipartFormDataInput input) {
-        if (user == null) return Response.status(404).build();
+        if (user == null) {
+            return Response.status(404).build();
+        }
         String realmId = session.getContext().getRealm().getId();
         String realmName = session.getContext().getRealm().getName();
         String userId = user.getId();
@@ -202,7 +207,9 @@ public class AvatarResource {
         try {
             String cropParamStr = input.getFormDataPart(AVATAR_CROP_PARAMETER, String.class, null);
             AvatarCropParams cropParams = null;
-            if(cropParamStr != null) cropParams = new AvatarCropParams(cropParamStr);
+            if (cropParamStr != null) {
+                cropParams = new AvatarCropParams(cropParamStr);
+            }
 
             InputStream imageInputStream = input.getFormDataPart(AVATAR_IMAGE_PARAMETER, InputStream.class, null);
             ByteArrayInputStream byteArrayIn = convertImage(imageInputStream);
@@ -228,11 +235,11 @@ public class AvatarResource {
             try {
                 user.setSingleAttribute("avatarId", avatarId);
                 user.setSingleAttribute("avatar", avatarUrl);
-            } catch(Exception ex) { // user attributes can only accept 255 chars
+            } catch (Exception ex) { // user attributes can only accept 255 chars
                 user.setSingleAttribute("avatar", "provided");
             }
 
-            Map<String, Object> res = new HashMap<String, Object>();
+            Map<String, Object> res = new HashMap<>();
             res.put("status", 1);
             res.put("avatar", avatarUrl);
             res.put("avatarId", avatarId);
@@ -369,7 +376,9 @@ public class AvatarResource {
     public Response getCurrentUserAvatar(@QueryParam("size") String size,
                                          @QueryParam("format") String format) {
         boolean isJson = "json".equals(format);
-        if (size == null) size = DEFAULT_SIZE;
+        if (size == null) {
+            size = DEFAULT_SIZE;
+        }
 
         AuthenticationManager.AuthResult auth = checkUserAuthentication(session);
         if (auth == null) {
@@ -406,14 +415,16 @@ public class AvatarResource {
     @Path("/default")
     @Cache(maxAge = MAX_AGE)
     public Response getDefaultAvatar(@QueryParam("size") String size, @QueryParam("format") String format) {
-        if (size == null) size = DEFAULT_SIZE;
+        if (size == null) {
+            size = DEFAULT_SIZE;
+        }
         boolean isJson = "json".equals(format);
         String realmName = session.getContext().getRealm().getName();
 
         if (isJson) {
             String defaultAvatar = getAvatarStorageProvider().getAvatarURL(realmName, "", "", size, true);
             if (defaultAvatar != null) {
-                Map<String, Object> res = new HashMap<String, Object>();
+                Map<String, Object> res = new HashMap<>();
                 res.put("status", 1);
                 res.put("avatar", defaultAvatar);
                 return responseJson(res);
