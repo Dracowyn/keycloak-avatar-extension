@@ -2,11 +2,13 @@ package cn.isekai.keycloak.avatar.storage.fs;
 
 import cn.isekai.keycloak.avatar.storage.AvatarStorageProvider;
 import cn.isekai.keycloak.avatar.storage.AvatarStorageProviderFactory;
+import org.jboss.logging.Logger;
 import org.keycloak.Config;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 
 public class FSAvatarStorageProviderFactory implements AvatarStorageProviderFactory {
+    private static final Logger logger = Logger.getLogger(FSAvatarStorageProviderFactory.class);
 
     private FSAvatarStorageConfig config;
 
@@ -15,7 +17,7 @@ public class FSAvatarStorageProviderFactory implements AvatarStorageProviderFact
         try {
             return new FSAvatarStorageProvider(session, config);
         } catch (Exception e) {
-            e.printStackTrace();
+            logger.error("Failed to create FSAvatarStorageProvider", e);
         }
         return null;
     }
@@ -26,10 +28,12 @@ public class FSAvatarStorageProviderFactory implements AvatarStorageProviderFact
     }
 
     @Override
-    public void postInit(KeycloakSessionFactory factory) {}
+    public void postInit(KeycloakSessionFactory factory) {
+    }
 
     @Override
-    public void close() {}
+    public void close() {
+    }
 
     @Override
     public String getId() {

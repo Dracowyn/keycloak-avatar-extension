@@ -11,7 +11,7 @@ import java.util.Map;
 
 @Getter
 public class ConfigService implements Provider {
-    public static Map<String, Integer> sizeList = new HashMap<String, Integer>() {
+    public static Map<String, Integer> sizeList = new HashMap<>() {
         {
             put("xs", 32);
             put("sm", 48);

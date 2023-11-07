@@ -1,10 +1,13 @@
 package cn.isekai.keycloak.avatar.jpa;
 
-import lombok.*;
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.KeycloakSession;
 
-import javax.persistence.*;
 import java.util.Date;
 import java.util.Objects;
 
@@ -43,10 +46,15 @@ public class UserAvatarEntity {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null) return false;
-        if (!(o instanceof UserAvatarEntity)) return false;
-        UserAvatarEntity that = (UserAvatarEntity) o;
+        if (this == o) {
+            return true;
+        }
+        if (o == null) {
+            return false;
+        }
+        if (!(o instanceof UserAvatarEntity that)) {
+            return false;
+        }
 
         return Objects.equals(userId, that.userId);
     }
