@@ -4,7 +4,10 @@ import net.coobird.thumbnailator.Thumbnails;
 import org.jboss.logging.Logger;
 
 import java.awt.image.BufferedImage;
-import java.io.*;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Map;
 
 public abstract class AvatarStorageProviderAbstract implements AvatarStorageProvider {

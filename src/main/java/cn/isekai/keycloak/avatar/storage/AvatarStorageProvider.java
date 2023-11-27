@@ -3,7 +3,6 @@ package cn.isekai.keycloak.avatar.storage;
 import org.keycloak.provider.Provider;
 
 import java.io.InputStream;
-import java.net.URI;
 import java.util.Map;
 
 public interface AvatarStorageProvider extends Provider {

@@ -56,7 +56,9 @@ public class AvatarResource {
     protected KeycloakSession session;
     private ConfigService config;
 
-    // to fix "Unsatisfied dependency" problem on quarkus
+    /**
+     * to fix "Unsatisfied dependency" problem on quarkus
+     */
     public AvatarResource() {
 
     }

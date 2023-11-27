@@ -22,17 +22,18 @@ import java.util.Map;
  */
 public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAccessTokenMapper, OIDCIDTokenMapper, UserInfoTokenMapper {
 
-    private static final List<ProviderConfigProperty> configProperties = new ArrayList<>();
+    private static final List<ProviderConfigProperty> CONFIG_PROPERTIES = new ArrayList<>();
 
     static {
-        OIDCAttributeMapperHelper.addIncludeInTokensConfig(configProperties, AvatarMapper.class);
+        OIDCAttributeMapperHelper.addIncludeInTokensConfig(CONFIG_PROPERTIES, AvatarMapper.class);
     }
 
     public static final String PROVIDER_ID = "oidc-avatar-mapper";
 
 
+    @Override
     public List<ProviderConfigProperty> getConfigProperties() {
-        return configProperties;
+        return CONFIG_PROPERTIES;
     }
 
     @Override
@@ -55,6 +56,7 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
         return "Maps the user's avatar to the OpenID Connect 'avatar' and 'avatarSet' claim.";
     }
 
+    @Override
     protected void setClaim(IDToken token, ProtocolMapperModel mappingModel, UserSessionModel userSession, KeycloakSession keycloakSession, ClientSessionContext clientSessionCtx) {
         UserModel user = userSession.getUser();
         ConfigService config = keycloakSession.getProvider(ConfigService.class);
@@ -93,7 +95,7 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
                 String mainAvatar = storageProvider
                         .getAvatarURL(realmName, user.getId(), avatarId, config.getDefaultSize(), false);
                 token.getOtherClaims().put("avatar", mainAvatar);
-                Map<String, String> avatarSet = new HashMap<String, String>();
+                Map<String, String> avatarSet = new HashMap<>();
                 for (String sizeName : ConfigService.sizeList.keySet()) {
                     String avatar = storageProvider
                             .getAvatarURL(realmName, user.getId(), avatarId, sizeName, false);
@@ -111,9 +113,15 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
         mapper.setProtocolMapper(PROVIDER_ID);
         mapper.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
         Map<String, String> config = new HashMap<>();
-        if (accessToken) config.put(OIDCAttributeMapperHelper.INCLUDE_IN_ACCESS_TOKEN, "false");
-        if (idToken) config.put(OIDCAttributeMapperHelper.INCLUDE_IN_ID_TOKEN, "false");
-        if (userInfo) config.put(OIDCAttributeMapperHelper.INCLUDE_IN_USERINFO, "true");
+        if (accessToken) {
+            config.put(OIDCAttributeMapperHelper.INCLUDE_IN_ACCESS_TOKEN, "false");
+        }
+        if (idToken) {
+            config.put(OIDCAttributeMapperHelper.INCLUDE_IN_ID_TOKEN, "false");
+        }
+        if (userInfo) {
+            config.put(OIDCAttributeMapperHelper.INCLUDE_IN_USERINFO, "true");
+        }
         mapper.setConfig(config);
         return mapper;
     }
