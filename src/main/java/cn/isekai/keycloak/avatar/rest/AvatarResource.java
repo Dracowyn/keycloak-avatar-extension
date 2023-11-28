@@ -6,14 +6,11 @@ import cn.isekai.keycloak.avatar.storage.AvatarCropParams;
 import cn.isekai.keycloak.avatar.storage.AvatarStorageProvider;
 import cn.isekai.keycloak.avatar.utils.ResUtils;
 import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.UriInfo;
+import jakarta.ws.rs.core.*;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.annotations.cache.Cache;
 import org.jboss.resteasy.annotations.cache.NoCache;
-import org.jboss.resteasy.plugins.providers.multipart.MultipartFormDataInput;
+import org.keycloak.http.FormPartValue;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
@@ -37,7 +34,6 @@ import java.util.Objects;
 import static cn.isekai.keycloak.avatar.utils.ResUtils.*;
 
 
-@Path("/avatar")
 public class AvatarResource {
     private static final Logger logger = Logger.getLogger(AvatarResource.class);
 
@@ -197,25 +193,30 @@ public class AvatarResource {
         return responseNotFound(isJson);
     }
 
-    public Response uploadUserAvatar(UserModel user, MultipartFormDataInput input) {
+    public Response uploadUserAvatar(UserModel user) {
         if (user == null) {
             return Response.status(404).build();
         }
+        MultivaluedMap<String, FormPartValue> input = session.getContext().getHttpRequest().getMultiPartFormParameters();
         String realmId = session.getContext().getRealm().getId();
         String realmName = session.getContext().getRealm().getName();
         String userId = user.getId();
 
         String avatarId = generateAvatarId(realmId, userId);
         try {
-            String cropParamStr = input.getFormDataPart(AVATAR_CROP_PARAMETER, String.class, null);
             AvatarCropParams cropParams = null;
-            if (cropParamStr != null) {
+            if(input.containsKey(AVATAR_CROP_PARAMETER)) {
+                String cropParamStr = input.getFirst(AVATAR_CROP_PARAMETER).asString();
                 cropParams = new AvatarCropParams(cropParamStr);
             }
-
-            InputStream imageInputStream = input.getFormDataPart(AVATAR_IMAGE_PARAMETER, InputStream.class, null);
-            ByteArrayInputStream byteArrayIn = convertImage(imageInputStream);
-
+            ByteArrayInputStream byteArrayIn = null;
+            if (input.containsKey(AVATAR_IMAGE_PARAMETER))
+            {
+                try (InputStream imageInputStream = input.getFirst(AVATAR_IMAGE_PARAMETER).asInputStream())
+                {
+                    byteArrayIn = convertImage(imageInputStream);
+                }
+            }
             AvatarStorageProvider storageProvider = getAvatarStorageProvider();
             storageProvider.saveOriginalAvatarImage(realmName, user.getId(), avatarId, byteArrayIn, cropParams,
                     ConfigService.sizeList);
@@ -271,7 +272,7 @@ public class AvatarResource {
     @NoCache
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response uploadUserAvatarByUserName(@PathParam("username") String userName, MultipartFormDataInput input) {
+    public Response uploadUserAvatarByUserName(@PathParam("username") String userName) {
         AdminAuth auth = checkAdminAuthentication(session);
         if (auth == null) {
             return responseNotAuthorized(true);
@@ -286,7 +287,7 @@ public class AvatarResource {
         if (user == null) {
             return responseNotFound(true);
         }
-        return uploadUserAvatar(user, input);
+        return uploadUserAvatar(user);
     }
 
     @GET
@@ -308,7 +309,7 @@ public class AvatarResource {
     @NoCache
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response uploadUserAvatarById(@PathParam("user_id") String userId, MultipartFormDataInput input) {
+    public Response uploadUserAvatarById(@PathParam("user_id") String userId) {
         AdminAuth auth = checkAdminAuthentication(session);
         if (auth == null) {
             return responseNotAuthorized(true);
@@ -323,7 +324,7 @@ public class AvatarResource {
         if (user == null) {
             return responseNotFound(true);
         }
-        return uploadUserAvatar(user, input);
+        return uploadUserAvatar(user);
     }
 
     @DELETE
@@ -399,7 +400,7 @@ public class AvatarResource {
     @NoCache
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response uploadCurrentUserAvatarImage(MultipartFormDataInput input, @Context UriInfo uriInfo) {
+    public Response uploadCurrentUserAvatarImage(@Context UriInfo uriInfo) {
         AuthenticationManager.AuthResult auth = checkUserAuthentication(session);
         if (auth == null) {
             return responseNotAuthorized(true);
@@ -410,7 +411,7 @@ public class AvatarResource {
             return responseNotFound(true);
         }
 
-        return uploadUserAvatar(user, input);
+        return uploadUserAvatar(user);
     }
 
     @GET
@@ -450,9 +451,14 @@ public class AvatarResource {
         return responseNotFound(isJson);
     }
 
-    private boolean isValidStateChecker(MultipartFormDataInput input) {
+    private boolean isValidStateChecker() {
         try {
-            String actualStateChecker = input.getFormDataPart(STATE_CHECKER_PARAMETER, String.class, null);
+            MultivaluedMap<String, FormPartValue> input = session.getContext().getHttpRequest().getMultiPartFormParameters();
+            String actualStateChecker = null;
+            if (input.containsKey(STATE_CHECKER_PARAMETER))
+            {
+                actualStateChecker = input.getFirst(STATE_CHECKER_PARAMETER).asString();
+            }
             String requiredStateChecker = (String) session.getAttribute(STATE_CHECKER_ATTRIBUTE);
 
             return Objects.equals(requiredStateChecker, actualStateChecker);
