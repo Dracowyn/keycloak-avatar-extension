@@ -291,6 +291,26 @@ public class AvatarResource {
     }
 
     @GET
+    @Path("/{avatar_id}/avatar-{size}.png")
+    @Cache(maxAge = MAX_AGE)
+    public Response GetAvatarByAvatarId(@PathParam("avatar_id") String avatarId,
+                                        @PathParam("size") String size) {
+        String realmName = this.session.getContext().getRealm().getName();
+        try {
+            AvatarStorageProvider storageProvider = getAvatarStorageProvider();
+            InputStream stream = storageProvider
+                    .loadAvatarImage(realmName, "Not used", avatarId, size, true);
+            if (stream != null) {
+                return Response.ok(stream).type("image/png").build();
+            } else {
+                return responseNotFound(false);
+            }
+        } catch (Exception e) {
+            logger.error("Get avatar error", e);
+        }
+        return responseNotAuthorized(true);
+    }
+    @GET
     @Path("/by-userid/{user_id}")
     @Cache(maxAge = MAX_AGE)
     public Response getUserAvatarById(@PathParam("user_id") String userId,
