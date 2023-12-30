@@ -1,4 +1,6 @@
-这是一个新的Keycloak头像插件，与[thomasdarimont](https://github.com/mai1015/keycloak-avatar-minio-extension)和[mai1015](https://github.com/mai1015/keycloak-avatar-extension)进行了比较。
+# Keycloak头像插件
+
+参考了[thomasdarimont](https://github.com/mai1015/keycloak-avatar-minio-extension)和[mai1015](https://github.com/mai1015/keycloak-avatar-extension)的代码。
 
 运行环境要求：
 - Keycloak 23.x.x
