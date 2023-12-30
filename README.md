@@ -1,6 +1,8 @@
 这是一个新的Keycloak头像插件，与[thomasdarimont](https://github.com/mai1015/keycloak-avatar-minio-extension)和[mai1015](https://github.com/mai1015/keycloak-avatar-extension)进行了比较。
 
-只在Keycloak 21版本上做过测试，其它版本未测试。
+运行环境要求：
+- Keycloak 23.x.x
+- Java 17
 
 ## 配置
 ### spi.avatar-provider.config.
