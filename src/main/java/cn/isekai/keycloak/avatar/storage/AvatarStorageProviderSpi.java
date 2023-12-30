@@ -23,7 +23,7 @@ public class AvatarStorageProviderSpi implements Spi {
     }
 
     @Override
-    public Class<? extends ProviderFactory> getProviderFactoryClass() {
+    public Class<? extends ProviderFactory<AvatarStorageProvider>> getProviderFactoryClass() {
         return AvatarStorageProviderFactory.class;
     }
 }

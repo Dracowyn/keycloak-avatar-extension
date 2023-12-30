@@ -82,7 +82,8 @@ public class UserAvatarEntity {
     public static boolean save(KeycloakSession session, UserAvatarEntity entity) {
         EntityManager em = getEntityManager(session);
 
-        if (findByUserId(session, entity.getUserId()) == null) { // insert
+        // insert
+        if (findByUserId(session, entity.getUserId()) == null) {
             em.persist(entity);
         } else { // update
             em.merge(entity);

@@ -81,12 +81,12 @@ public class FSAvatarStorageProvider extends AvatarStorageProviderAbstract {
     public String getAvatarURL(String realmName, String userId, String avatarId, String size, boolean fallbackDefault){
         String filePath = config.getAvatarPath(realmName, userId, avatarId, size);
 
-        if ("%s".equals(size) && !fallbackDefault) { // return template
+        // return template
+        if ("%s".equals(size) && !fallbackDefault) {
             return filePath;
         }
 
         File avatarFile = new File(filePath);
-        //logger.info("load avatar: " + filePath);
         if(avatarFile.exists()){
             return config.getAvatarURL(realmName, userId, avatarId, size);
         } else if(fallbackDefault) {

@@ -25,7 +25,9 @@ public class FSAvatarResource {
     protected KeycloakSession session;
     private FSAvatarStorageConfig fsConfig;
 
-    // to fix "Unsatisfied dependency" problem on quarkus
+    /**
+     * to fix "Unsatisfied dependency" problem on quarkus
+     */
     public FSAvatarResource() {
 
     }
