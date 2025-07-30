@@ -11,8 +11,6 @@ import org.keycloak.models.KeycloakSession;
 import java.util.Date;
 import java.util.Objects;
 
-@Getter
-@Setter
 @ToString
 @RequiredArgsConstructor
 @Entity
@@ -26,22 +24,34 @@ import java.util.Objects;
 public class UserAvatarEntity {
     @Id
     @Column(name = "USER_ID")
+    @Getter
+    @Setter
     private String userId;
 
     @Column(name = "AVATAR_ID")
+    @Getter
+    @Setter
     private String avatarId;
 
     @Temporal(TemporalType.TIMESTAMP)
     @Column(name = "UPDATE_AT", nullable = false)
+    @Getter
+    @Setter
     private Date updateAt;
 
     @Column(name = "STORAGE")
+    @Getter
+    @Setter
     private String storage;
 
     @Column(name = "FALLBACK_URL")
+    @Getter
+    @Setter
     private String fallbackURL;
 
     @Column(name = "E_TAG")
+    @Getter
+    @Setter
     private String eTag;
 
     @Override

@@ -2,6 +2,7 @@ package cn.isekai.keycloak.avatar.utils;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.ws.rs.core.CacheControl;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
@@ -14,15 +15,19 @@ import java.util.Map;
 public class ResUtils {
     public static Response responseJson(Map<String, Object> entity) {
         ObjectMapper mapper = new ObjectMapper();
+        CacheControl cacheControl = new CacheControl();
+        cacheControl.setNoCache(true);
         try {
             String jsonStr = mapper.writeValueAsString(entity);
             return Response.ok(jsonStr).type(MediaType.APPLICATION_JSON).build();
         } catch (JsonProcessingException e) {
-            return Response.ok("{status:0,error:\"Internal Server Error\"}").type(MediaType.APPLICATION_JSON).build();
+            return Response.ok("{status:0,error:\"Internal Server Error\"}").cacheControl(cacheControl).type(MediaType.APPLICATION_JSON).build();
         }
     }
 
     public static Response responseBadRequest(boolean isJson) {
+        CacheControl cacheControl = new CacheControl();
+        cacheControl.setNoCache(true);
         if (isJson) {
             Map<String, Object> res = new HashMap<>();
 
@@ -32,11 +37,13 @@ public class ResUtils {
 
             return responseJson(res);
         } else {
-            return Response.status(Response.Status.BAD_REQUEST).entity("400 - Bad request").build();
+            return Response.status(Response.Status.BAD_REQUEST).cacheControl(cacheControl).entity("400 - Bad request").build();
         }
     }
 
     public static Response responseInternalServerError(boolean isJson) {
+        CacheControl cacheControl = new CacheControl();
+        cacheControl.setNoCache(true);
         if (isJson) {
             Map<String, Object> res = new HashMap<>();
 
@@ -46,11 +53,13 @@ public class ResUtils {
 
             return responseJson(res);
         } else {
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity("500 - Internal Server Error").build();
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR).cacheControl(cacheControl).entity("500 - Internal Server Error").build();
         }
     }
 
     public static Response responseNotAuthorized(boolean isJson) {
+        CacheControl cacheControl = new CacheControl();
+        cacheControl.setNoCache(true);
         if (isJson) {
             Map<String, Object> res = new HashMap<>();
 
@@ -60,11 +69,13 @@ public class ResUtils {
 
             return responseJson(res);
         } else {
-            return Response.status(Response.Status.FORBIDDEN).entity("403 - Access denied").build();
+            return Response.status(Response.Status.FORBIDDEN).cacheControl(cacheControl).entity("403 - Access denied").build();
         }
     }
 
     public static Response responseNotFound(boolean isJson) {
+        CacheControl cacheControl = new CacheControl();
+        cacheControl.setNoCache(true);
         if (isJson) {
             Map<String, Object> res = new HashMap<>();
 
@@ -74,7 +85,7 @@ public class ResUtils {
 
             return responseJson(res);
         } else {
-            return Response.status(Response.Status.NOT_FOUND).entity("404 - Resource not found").build();
+            return Response.status(Response.Status.NOT_FOUND).cacheControl(cacheControl).entity("404 - Resource not found").build();
         }
     }
 
@@ -82,21 +93,21 @@ public class ResUtils {
         return Response.status(Response.Status.TEMPORARY_REDIRECT).header("Location", url).build();
     }
 
-    public static String bin2hex(byte[] input){
+    public static String bin2hex(byte[] input) {
         BigInteger bigInt = new BigInteger(1, input);
         StringBuilder hashText = new StringBuilder(bigInt.toString(16));
-        while(hashText.length() < 32){
+        while (hashText.length() < 32) {
             hashText.insert(0, "0");
         }
         return hashText.toString();
     }
 
-    public static String md5(String input){
+    public static String md5(String input) {
         try {
             MessageDigest md = MessageDigest.getInstance("MD5");
             md.update(input.getBytes(StandardCharsets.UTF_8));
             return bin2hex(md.digest());
-        } catch(Exception e){
+        } catch (Exception e) {
             return null;
         }
     }

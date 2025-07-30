@@ -8,8 +8,6 @@ import cn.isekai.keycloak.avatar.utils.ResUtils;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.*;
 import org.jboss.logging.Logger;
-import org.jboss.resteasy.annotations.cache.Cache;
-import org.jboss.resteasy.annotations.cache.NoCache;
 import org.keycloak.http.FormPartValue;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
@@ -180,8 +178,10 @@ public class AvatarResource {
                 try {
                     InputStream stream = storageProvider
                             .loadAvatarImage(realmName, user.getId(), avatarId, size, true);
+                    CacheControl cacheControl = new CacheControl();
+                    cacheControl.setMaxAge(MAX_AGE);
                     if (stream != null) {
-                        return Response.ok(stream).type("image/png").build();
+                        return Response.ok(stream).type("image/png").cacheControl(cacheControl).build();
                     } else {
                         return responseNotFound(false);
                     }
@@ -255,7 +255,6 @@ public class AvatarResource {
 
     @GET
     @Path("/by-username/{username}")
-    @Cache(maxAge = MAX_AGE)
     public Response getUserAvatarByUserName(@PathParam("username") String userName,
                                             @QueryParam("size") String size,
                                             @QueryParam("format") String format) {
@@ -269,7 +268,6 @@ public class AvatarResource {
 
     @POST
     @Path("/by-username/{username}")
-    @NoCache
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
     public Response uploadUserAvatarByUserName(@PathParam("username") String userName) {
@@ -296,12 +294,14 @@ public class AvatarResource {
     public Response GetAvatarByAvatarId(@PathParam("avatar_id") String avatarId,
                                         @PathParam("size") String size) {
         String realmName = this.session.getContext().getRealm().getName();
+        CacheControl cacheControl = new CacheControl();
+        cacheControl.setMaxAge(MAX_AGE);
         try {
             AvatarStorageProvider storageProvider = getAvatarStorageProvider();
             InputStream stream = storageProvider
                     .loadAvatarImage(realmName, "Not used", avatarId, size, true);
             if (stream != null) {
-                return Response.ok(stream).type("image/png").build();
+                return Response.ok(stream).type("image/png").cacheControl(cacheControl).build();
             } else {
                 return responseNotFound(false);
             }
@@ -312,7 +312,6 @@ public class AvatarResource {
     }
     @GET
     @Path("/by-userid/{user_id}")
-    @Cache(maxAge = MAX_AGE)
     public Response getUserAvatarById(@PathParam("user_id") String userId,
                                       @QueryParam("size") String size,
                                       @QueryParam("format") String format) {
@@ -326,7 +325,6 @@ public class AvatarResource {
 
     @POST
     @Path("/by-userid/{user_id}")
-    @NoCache
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
     public Response uploadUserAvatarById(@PathParam("user_id") String userId) {
@@ -349,9 +347,10 @@ public class AvatarResource {
 
     @DELETE
     @Path("/by-userid/{user_id}")
-    @NoCache
     public Response deleteUserAvatar(@PathParam("user_id") String userId) {
         UserModel user = session.users().getUserById(session.getContext().getRealm(), userId);
+        CacheControl cacheControl = new CacheControl();
+        cacheControl.setNoCache(true);
         if (user == null) {
             return responseNotFound(true);
         }
@@ -388,14 +387,13 @@ public class AvatarResource {
         if (storageProvider.removeAvatar(realmId, userId, avatarId, ConfigService.sizeList.keySet())) {
             user.removeAttribute("avatar");
             user.removeAttribute("avatarId");
-            return Response.ok().type(MediaType.APPLICATION_JSON).build();
+            return Response.ok().type(MediaType.APPLICATION_JSON).cacheControl(cacheControl).build();
         }
         return responseInternalServerError(true);
     }
 
     @GET
     @Path("")
-    @Cache(maxAge = MAX_AGE)
     public Response getCurrentUserAvatar(@QueryParam("size") String size,
                                          @QueryParam("format") String format) {
         boolean isJson = "json".equals(format);
@@ -417,7 +415,6 @@ public class AvatarResource {
 
     @POST
     @Path("")
-    @NoCache
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
     public Response uploadCurrentUserAvatarImage(@Context UriInfo uriInfo) {
@@ -436,7 +433,6 @@ public class AvatarResource {
 
     @GET
     @Path("/default")
-    @Cache(maxAge = MAX_AGE)
     public Response getDefaultAvatar(@QueryParam("size") String size, @QueryParam("format") String format) {
         if (size == null) {
             size = DEFAULT_SIZE;
@@ -462,7 +458,9 @@ public class AvatarResource {
                 try {
                     InputStream stream = getAvatarStorageProvider().
                             loadAvatarImage(realmName, "", "", size, true);
-                    return Response.ok(stream).type("image/png").build();
+                    CacheControl cacheControl = new CacheControl();
+                    cacheControl.setMaxAge(MAX_AGE);
+                    return Response.ok(stream).type("image/png").cacheControl(cacheControl).build();
                 } catch (Exception e) {
                     logger.error("Get avatar error", e);
                 }
