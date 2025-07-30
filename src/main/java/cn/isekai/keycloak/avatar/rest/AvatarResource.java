@@ -151,14 +151,14 @@ public class AvatarResource {
         }
 
         if (isJson) {
-            String avatarURL = storageProvider
+            String avatarUrl = storageProvider
                     .getAvatarURL(realmName, user.getId(), avatarId, size, false);
             String avatarTpl = storageProvider.getAvatarURLTemplate(realmName, user.getId(), avatarId);
 
-            if (avatarURL != null) {
+            if (avatarUrl != null) {
                 Map<String, Object> res = new HashMap<>();
                 res.put("status", 1);
-                res.put("avatar", avatarURL);
+                res.put("avatar", avatarUrl);
                 res.put("avatar_tpl", avatarTpl);
                 res.put("provided_size", ConfigService.sizeList);
 
@@ -166,13 +166,13 @@ public class AvatarResource {
             }
         } else {
             if (config.isAlwaysRedirect()) {
-                String avatarURL = storageProvider
+                String avatarUrl = storageProvider
                         .getAvatarURL(realmName, user.getId(), avatarId, size, true);
-                if (avatarURL == null && config.getDefaultAvatar() != null) {
+                if (avatarUrl == null && config.getDefaultAvatar() != null) {
                     return responseRedirectTo(config.getDefaultAvatar());
                 }
-                if (avatarURL != null) {
-                    return responseRedirectTo(avatarURL);
+                if (avatarUrl != null) {
+                    return responseRedirectTo(avatarUrl);
                 }
             } else {
                 try {
@@ -205,15 +205,13 @@ public class AvatarResource {
         String avatarId = generateAvatarId(realmId, userId);
         try {
             AvatarCropParams cropParams = null;
-            if(input.containsKey(AVATAR_CROP_PARAMETER)) {
+            if (input.containsKey(AVATAR_CROP_PARAMETER)) {
                 String cropParamStr = input.getFirst(AVATAR_CROP_PARAMETER).asString();
                 cropParams = new AvatarCropParams(cropParamStr);
             }
             ByteArrayInputStream byteArrayIn = null;
-            if (input.containsKey(AVATAR_IMAGE_PARAMETER))
-            {
-                try (InputStream imageInputStream = input.getFirst(AVATAR_IMAGE_PARAMETER).asInputStream())
-                {
+            if (input.containsKey(AVATAR_IMAGE_PARAMETER)) {
+                try (InputStream imageInputStream = input.getFirst(AVATAR_IMAGE_PARAMETER).asInputStream()) {
                     byteArrayIn = convertImage(imageInputStream);
                 }
             }
@@ -253,6 +251,14 @@ public class AvatarResource {
         }
     }
 
+    /**
+     * Get user avatar by username.
+     *
+     * @param userName the username of the user whose avatar is being requested
+     * @param size     the size of the avatar, can be "sm", "md", "lg", "xl", or "xxl"
+     * @param format   the format of the response, can be "json" or null
+     * @return Response containing the user avatar image or an error message
+     */
     @GET
     @Path("/by-username/{username}")
     public Response getUserAvatarByUserName(@PathParam("username") String userName,
@@ -266,6 +272,13 @@ public class AvatarResource {
         return getUserAvatar(user, size, isJson);
     }
 
+    /**
+     * Upload user avatar by username.
+     * This method allows users to upload an avatar image for a user identified by their username.
+     *
+     * @param userName the username of the user whose avatar is being uploaded
+     * @return Response containing the status of the upload operation
+     */
     @POST
     @Path("/by-username/{username}")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
@@ -288,10 +301,16 @@ public class AvatarResource {
         return uploadUserAvatar(user);
     }
 
+    /**
+     * Get user avatar by avatar ID.
+     *
+     * @param avatarId avatar ID
+     * @param size     size of the avatar, can be "sm", "md", "lg", "xl", or "xxl"
+     * @return Response containing the user avatar image or an error message
+     */
     @GET
     @Path("/{avatar_id}/avatar-{size}.png")
-    @Cache(maxAge = MAX_AGE)
-    public Response GetAvatarByAvatarId(@PathParam("avatar_id") String avatarId,
+    public Response getAvatarByAvatarId(@PathParam("avatar_id") String avatarId,
                                         @PathParam("size") String size) {
         String realmName = this.session.getContext().getRealm().getName();
         CacheControl cacheControl = new CacheControl();
@@ -310,6 +329,15 @@ public class AvatarResource {
         }
         return responseNotAuthorized(true);
     }
+
+    /**
+     * Get user avatar by user ID.
+     *
+     * @param userId user ID
+     * @param size   size of the avatar, can be null
+     * @param format format of the response, can be "json" or null
+     * @return Response containing the user avatar or an error message
+     */
     @GET
     @Path("/by-userid/{user_id}")
     public Response getUserAvatarById(@PathParam("user_id") String userId,
@@ -323,6 +351,12 @@ public class AvatarResource {
         return getUserAvatar(user, size, isJson);
     }
 
+    /**
+     * Upload user avatar by user ID.
+     *
+     * @param userId user ID
+     * @return Response containing the status of the upload operation
+     */
     @POST
     @Path("/by-userid/{user_id}")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
@@ -473,8 +507,7 @@ public class AvatarResource {
         try {
             MultivaluedMap<String, FormPartValue> input = session.getContext().getHttpRequest().getMultiPartFormParameters();
             String actualStateChecker = null;
-            if (input.containsKey(STATE_CHECKER_PARAMETER))
-            {
+            if (input.containsKey(STATE_CHECKER_PARAMETER)) {
                 actualStateChecker = input.getFirst(STATE_CHECKER_PARAMETER).asString();
             }
             String requiredStateChecker = (String) session.getAttribute(STATE_CHECKER_ATTRIBUTE);
