@@ -33,6 +33,7 @@ public class FSAvatarStorageProvider extends AvatarStorageProviderAbstract {
         File avatarFolderPath = avatarFile.getParentFile();
         if(!avatarFolderPath.exists()){
             if(!avatarFolderPath.mkdirs()) {
+                logger.error("Failed to create avatar directory: " + avatarFolderPath.getAbsolutePath());
                 return false;
             }
         }
@@ -46,6 +47,7 @@ public class FSAvatarStorageProvider extends AvatarStorageProviderAbstract {
             avatarFileStream.close();
             return true;
         } catch(Exception e){
+            logger.error("Failed to save avatar image to " + filePath + ": " + e.getMessage(), e);
             return false;
         }
     }
