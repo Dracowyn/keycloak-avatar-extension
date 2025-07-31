@@ -1,11 +1,9 @@
 package cn.isekai.keycloak.avatar.storage;
 
-import net.coobird.thumbnailator.Thumbnails;
+import cn.isekai.keycloak.avatar.utils.ImageUtils;
 import org.jboss.logging.Logger;
 
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
@@ -18,28 +16,35 @@ public abstract class AvatarStorageProviderAbstract implements AvatarStorageProv
                                            AvatarCropParams cropParams, Map<String, Integer> sizeList) {
         try {
             boolean succeed = true;
-            // 开始裁剪图片
-            Thumbnails.Builder<? extends InputStream> cropper = Thumbnails.of(input).outputFormat("png");
-            if (cropParams != null) {
-                cropper.sourceRegion(cropParams.x, cropParams.y, cropParams.size, cropParams.size);
-            }
-            BufferedImage croppedImage = cropper.scale(1).asBufferedImage();
-            for(Map.Entry<String, Integer> entries: sizeList.entrySet()) {
-                // 转换尺寸
-                Thumbnails.Builder<BufferedImage> resizer = Thumbnails.of(croppedImage)
-                        .size(entries.getValue(), entries.getValue());
 
-                ByteArrayOutputStream os = new ByteArrayOutputStream(10240);
-                resizer.outputFormat("png").toOutputStream(os);
-                InputStream is = new ByteArrayInputStream(os.toByteArray());
-                os.close();
+            // 首先读取原始图片到 BufferedImage
+            BufferedImage originalImage = ImageUtils.inputStreamToBufferedImage(input);
+            if (originalImage == null) {
+                logger.error("Failed to read image from input stream");
+                return false;
+            }
+
+            // 如果需要裁剪，先进行裁剪
+            BufferedImage processedImage = originalImage;
+            if (cropParams != null) {
+                processedImage = ImageUtils.cropImage(originalImage, cropParams.x, cropParams.y, cropParams.size);
+            }
+
+            // 处理每个尺寸
+            for (Map.Entry<String, Integer> entries : sizeList.entrySet()) {
+                // 调整到目标尺寸
+                BufferedImage resizedImage = ImageUtils.resizeImage(processedImage, entries.getValue(), entries.getValue());
+
+                // 转换为 InputStream
+                InputStream resizedImageStream = ImageUtils.bufferedImageToInputStream(resizedImage, "PNG");
+
                 // 保存对应尺寸的文件
-                succeed = succeed && this.saveAvatarImage(realmName, userId, avatarId, is, entries.getKey());
-                is.close();
+                succeed = succeed && this.saveAvatarImage(realmName, userId, avatarId, resizedImageStream, entries.getKey());
+                resizedImageStream.close();
             }
             return succeed;
-        } catch (IOException ex){
-            logger.error(ex);
+        } catch (IOException ex) {
+            logger.error("Failed to process avatar image", ex);
             return false;
         }
     }
