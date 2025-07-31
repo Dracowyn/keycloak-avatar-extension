@@ -5,12 +5,12 @@
 
 运行环境要求：
 
-- Keycloak 23.x.x
-- Java 17
+- Keycloak 25.x.x 或更高版本
+- Java 21
 
 ## 配置
 
-### spi.avatar-provider.config.
+### spi-avatar-provider-config
 
 | 键              | 类型            | 描述              | 默认值         |
 |----------------|---------------|-----------------|-------------|
@@ -19,7 +19,7 @@
 | defaultSize    | ```string```  | 默认头像大小          | ```lg```    |
 | storageService | ```string```  | 存储头像文件的提供程序     | ```file```  |
 
-### spi.avatar-storage.file.
+### spi-avatar-storage-file
 
 | 键              | 类型           | 描述                | 默认值                                                 |
 |----------------|--------------|-------------------|-----------------------------------------------------|
