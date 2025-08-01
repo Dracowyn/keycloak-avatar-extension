@@ -1,5 +1,7 @@
 # Keycloak头像插件
 
+一个Keycloak头像插件，提供了通过用户ID或用户名获取用户头像的功能，并支持设置用户头像。该插件使用SPI（Service Provider Interface）扩展Keycloak的功能，允许用户通过API获取和设置头像。
+
 参考了[thomasdarimont](https://github.com/mai1015/keycloak-avatar-minio-extension)
 和[mai1015](https://github.com/mai1015/keycloak-avatar-extension)的代码。
 
