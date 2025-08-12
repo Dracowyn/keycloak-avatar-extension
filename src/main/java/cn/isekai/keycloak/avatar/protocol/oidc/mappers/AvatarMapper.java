@@ -4,7 +4,6 @@ import cn.isekai.keycloak.avatar.jpa.UserAvatarEntity;
 import cn.isekai.keycloak.avatar.spi.ConfigService;
 import cn.isekai.keycloak.avatar.storage.AvatarStorageProvider;
 import org.keycloak.models.*;
-import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.mappers.*;
 import org.keycloak.provider.ProviderConfigProperty;
 import org.keycloak.representations.IDToken;
@@ -88,7 +87,7 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
         if (userAvatarId != null) {
             processUserAvatarClaims(token, user, userAvatarId, configService, keycloakSession, realmName);
         } else {
-            setDefaultAvatarClaim(token, realmName);
+            setDefaultAvatarClaim(keycloakSession, token, realmName);
         }
     }
 
@@ -137,7 +136,7 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
             }
         }
 
-        setDefaultAvatarClaim(token, realmName);
+        setDefaultAvatarClaim(keycloakSession, token, realmName);
     }
 
     /**
@@ -197,36 +196,27 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
      * 设置默认头像声明到 token 中
      * <p>
      * 默认头像使用固定格式：realms/{realmName}/avatar/default
+     * 只有当默认头像文件存在时才设置 picture 字段
      *
-     * @param token     ID Token 实例
-     * @param realmName 域名
+     * @param keycloakSession Keycloak 会话
+     * @param token           ID Token 实例
+     * @param realmName       域名
      */
-    private void setDefaultAvatarClaim(IDToken token, String realmName) {
-        String defaultAvatarPath = String.format("realms/%s/avatar/default", realmName);
-        token.getOtherClaims().put("picture", defaultAvatarPath);
-    }
+    private void setDefaultAvatarClaim(KeycloakSession keycloakSession, IDToken token, String realmName) {
+        ConfigService configService = keycloakSession.getProvider(ConfigService.class);
+        AvatarStorageProvider storageProvider = configService.getStorageService(keycloakSession);
 
-    /**
-     * 创建头像映射器的协议映射模型
-     *
-     * @param name        映射器名称
-     * @param accessToken 是否包含在访问令牌中
-     * @param idToken     是否包含在 ID 令牌中
-     * @param userInfo    是否包含在用户信息中
-     * @return 配置好的协议映射模型
-     */
-    public static ProtocolMapperModel createClaimMapper(String name, boolean accessToken, boolean idToken, boolean userInfo) {
-        ProtocolMapperModel mapper = new ProtocolMapperModel();
-        mapper.setName(name);
-        mapper.setProtocolMapper(PROVIDER_ID);
-        mapper.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
+        if (storageProvider != null) {
+            // 检查默认头像是否存在，使用特殊的 "default" 作为用户ID和头像ID
+            boolean defaultAvatarExists = storageProvider.hasAvatar(realmName, "default", "default", configService.getDefaultSize());
 
-        Map<String, String> config = new HashMap<>();
-        config.put(OIDCAttributeMapperHelper.INCLUDE_IN_ACCESS_TOKEN, String.valueOf(accessToken));
-        config.put(OIDCAttributeMapperHelper.INCLUDE_IN_ID_TOKEN, String.valueOf(idToken));
-        config.put(OIDCAttributeMapperHelper.INCLUDE_IN_USERINFO, String.valueOf(userInfo));
-
-        mapper.setConfig(config);
-        return mapper;
+            if (defaultAvatarExists) {
+                String defaultAvatarPath = String.format("realms/%s/avatar/default", realmName);
+                String baseUri = keycloakSession.getContext().getUri().getBaseUri().toString();
+                defaultAvatarPath = buildCompleteUrl(baseUri, defaultAvatarPath);
+                token.getOtherClaims().put("picture", defaultAvatarPath);
+            }
+            // 如果默认头像不存在，则不设置 picture 字段
+        }
     }
 }
