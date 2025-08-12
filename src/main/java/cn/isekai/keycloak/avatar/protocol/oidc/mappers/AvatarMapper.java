@@ -3,11 +3,13 @@ package cn.isekai.keycloak.avatar.protocol.oidc.mappers;
 import cn.isekai.keycloak.avatar.jpa.UserAvatarEntity;
 import cn.isekai.keycloak.avatar.spi.ConfigService;
 import cn.isekai.keycloak.avatar.storage.AvatarStorageProvider;
+import cn.isekai.keycloak.avatar.storage.fs.FSAvatarStorageProvider;
 import org.keycloak.models.*;
 import org.keycloak.protocol.oidc.mappers.*;
 import org.keycloak.provider.ProviderConfigProperty;
 import org.keycloak.representations.IDToken;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -207,10 +209,8 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
         AvatarStorageProvider storageProvider = configService.getStorageService(keycloakSession);
 
         if (storageProvider != null) {
-            // 检查默认头像是否存在，使用特殊的 "default" 作为用户ID和头像ID
-            boolean defaultAvatarExists = storageProvider.hasAvatar(realmName, "default", "default", configService.getDefaultSize());
-
-            if (defaultAvatarExists) {
+            // 检查默认头像是否存在
+            if (hasDefaultAvatar(storageProvider, realmName, configService.getDefaultSize())) {
                 String defaultAvatarPath = String.format("realms/%s/avatar/default", realmName);
                 String baseUri = keycloakSession.getContext().getUri().getBaseUri().toString();
                 defaultAvatarPath = buildCompleteUrl(baseUri, defaultAvatarPath);
@@ -218,5 +218,24 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
             }
             // 如果默认头像不存在，则不设置 picture 字段
         }
+    }
+
+    /**
+     * 检查默认头像是否存在
+     *
+     * @param storageProvider 存储提供者
+     * @param realmName       域名
+     * @param defaultSize     默认尺寸
+     * @return 默认头像是否存在
+     */
+    private boolean hasDefaultAvatar(AvatarStorageProvider storageProvider, String realmName, String defaultSize) {
+        // 如果是文件系统存储提供者，直接检查文件是否存在
+        if (storageProvider instanceof FSAvatarStorageProvider fsProvider) {
+            String defaultAvatarPath = fsProvider.getConfig().getDefaultAvatarPath(realmName, defaultSize);
+            return new File(defaultAvatarPath).exists();
+        }
+
+        // 对于其他存储提供者，使用通用方法
+        return storageProvider.getAvatarURL(realmName, "", "", defaultSize, true) != null;
     }
 }
