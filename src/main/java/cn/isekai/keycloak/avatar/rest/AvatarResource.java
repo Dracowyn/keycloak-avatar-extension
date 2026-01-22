@@ -15,8 +15,8 @@ import org.keycloak.models.UserModel;
 import org.keycloak.services.managers.AppAuthManager;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.resources.admin.AdminAuth;
-import org.keycloak.services.resources.admin.permissions.AdminPermissionEvaluator;
-import org.keycloak.services.resources.admin.permissions.AdminPermissions;
+import org.keycloak.services.resources.admin.fgap.AdminPermissionEvaluator;
+import org.keycloak.services.resources.admin.fgap.AdminPermissions;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -90,7 +90,7 @@ public class AvatarResource {
     private static AdminAuth checkAdminAuthentication(KeycloakSession session) {
         AuthenticationManager.AuthResult authResult = checkUserAuthentication(session);
         if (authResult != null) {
-            return new AdminAuth(session.getContext().getRealm(), authResult.getToken(), authResult.getUser(),
+            return new AdminAuth(session.getContext().getRealm(), authResult.token(), authResult.user(),
                     session.getContext().getClient());
         } else {
             return null;
@@ -444,7 +444,7 @@ public class AvatarResource {
             }
         }
 
-        return getUserAvatar(auth.getUser(), size, isJson);
+        return getUserAvatar(auth.user(), size, isJson);
     }
 
     @POST
@@ -457,7 +457,7 @@ public class AvatarResource {
             return responseNotAuthorized(true);
         }
 
-        UserModel user = auth.getUser();
+        UserModel user = auth.user();
         if (user == null) {
             return responseNotFound(true);
         }
