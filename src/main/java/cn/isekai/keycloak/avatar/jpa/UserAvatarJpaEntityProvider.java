@@ -7,8 +7,6 @@ import java.util.Collections;
 import java.util.List;
 
 public class UserAvatarJpaEntityProvider implements JpaEntityProvider {
-    private static final Logger log = Logger.getLogger(UserAvatarJpaEntityProvider.class);
-
     @Override
     public List<Class<?>> getEntities() {
         return Collections.singletonList(UserAvatarEntity.class);

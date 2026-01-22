@@ -8,7 +8,6 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 
 public class UserAvatarJpaEntityProviderFactory implements JpaEntityProviderFactory {
-    private static final Logger log = Logger.getLogger(UserAvatarJpaEntityProviderFactory.class);
     public static String ID = "userAvatarEntityProviderFactory";
 
     @Override
