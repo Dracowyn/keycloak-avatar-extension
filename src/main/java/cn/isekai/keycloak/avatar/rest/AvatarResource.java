@@ -24,7 +24,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Date;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -221,8 +221,8 @@ public class AvatarResource {
 
             // save avatar info to database
             String avatarUrl = storageProvider.getAvatarURL(realmName, user.getId(), avatarId, DEFAULT_SIZE, false);
-            Date modifiedTime = new Date();
-            String eTag = ResUtils.md5(String.valueOf(modifiedTime.getTime()));
+            LocalDateTime modifiedTime = LocalDateTime.now();
+            String eTag = ResUtils.md5(String.valueOf(modifiedTime));
 
             UserAvatarEntity userAvatar = new UserAvatarEntity();
             userAvatar.setUserId(userId);

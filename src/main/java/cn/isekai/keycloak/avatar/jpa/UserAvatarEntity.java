@@ -8,6 +8,7 @@ import lombok.ToString;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.KeycloakSession;
 
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.Objects;
 
@@ -33,11 +34,10 @@ public class UserAvatarEntity {
     @Setter
     private String avatarId;
 
-    @Temporal(TemporalType.TIMESTAMP)
     @Column(name = "UPDATE_AT", nullable = false)
     @Getter
     @Setter
-    private Date updateAt;
+    private LocalDateTime updateAt;
 
     @Column(name = "STORAGE")
     @Getter
