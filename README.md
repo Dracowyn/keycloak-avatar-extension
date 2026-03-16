@@ -1,16 +1,15 @@
 # Keycloak头像插件
 
-一个 Keycloak 头像扩展，提供头像上传、获取、删除、多尺寸输出，以及 OIDC `picture` / `picture_set` 映射能力。插件通过 SPI 扩展 Keycloak，可通过 REST API 和 Token Claim 使用头像信息。
+一个 Keycloak 头像扩展，提供头像上传、获取、删除、多尺寸输出，以及 OIDC `picture` / `picture_set` 映射能力。插件通过 SPI 扩展
+Keycloak，可通过 REST API 和 Token Claim 使用头像信息。
 
-参考了 [thomasdarimont](https://github.com/thomasdarimont/keycloak-avatar-minio-extension) 和 [mai1015](https://github.com/mai1015/keycloak-avatar-extension) 的实现思路。
+参考了 [thomasdarimont](https://github.com/thomasdarimont/keycloak-avatar-minio-extension)
+和 [mai1015](https://github.com/mai1015/keycloak-avatar-extension) 的实现思路。
 
 ## 运行环境
 
 - Java 21
 - Keycloak 26.x
-
-说明：
-- 当前 `pom.xml` 以 `26.5.2` 作为编译依赖版本。
 
 ## 功能特性
 
@@ -25,30 +24,32 @@
 
 ### `spi-avatar-provider-config`
 
-| 键 | 类型 | 说明 | 默认值 |
-|---|---|---|---|
-| `defaultAvatar` | `string` | 当开启重定向模式且存储提供者没有返回地址时使用的后备地址 | `/` |
-| `alwaysRedirect` | `boolean` | 获取图片时是否始终返回重定向，而不是直接输出二进制图片 | `false` |
-| `defaultSize` | `string` | 默认头像尺寸，允许值：`xs` `sm` `md` `lg` `xl` `xxl` | `lg` |
-| `publicBaseUrl` | `string` | 可选。用于覆盖 REST JSON 和 OIDC 里生成出来的完整地址前缀，例如 CDN 域名 | 未设置 |
-| `storageService` | `string` | 头像存储提供者 ID | `file` |
-| `maxAge` | `int` | 图片响应的缓存时间，单位秒 | `1800` |
+| 键                | 类型        | 说明                                              | 默认值     |
+|------------------|-----------|-------------------------------------------------|---------|
+| `defaultAvatar`  | `string`  | 当开启重定向模式且存储提供者没有返回地址时使用的后备地址                    | `/`     |
+| `alwaysRedirect` | `boolean` | 获取图片时是否始终返回重定向，而不是直接输出二进制图片                     | `false` |
+| `defaultSize`    | `string`  | 默认头像尺寸，允许值：`xs` `sm` `md` `lg` `xl` `xxl`       | `lg`    |
+| `publicBaseUrl`  | `string`  | 可选。用于覆盖 REST JSON 和 OIDC 里生成出来的完整地址前缀，例如 CDN 域名 | 未设置     |
+| `storageService` | `string`  | 头像存储提供者 ID                                      | `file`  |
+| `maxAge`         | `int`     | 图片响应的缓存时间，单位秒                                   | `1800`  |
 
 说明：
+
 - `publicBaseUrl` 适合放 CDN 域名、网关域名或反向代理后的统一公网入口，例如 `https://cdn.example.com`。
 - 如果设置了 `publicBaseUrl`，REST 和 OIDC 中返回的完整 URL 会优先使用它。
 - 兼容别名：`cdnUrl`。
 
 ### `spi-avatar-storage-file`
 
-| 键 | 类型 | 说明 | 默认值 |
-|---|---|---|---|
-| `root` | `string` | 文件存储根目录 | `storage` |
-| `route` | `string` | 用户头像的文件路径与 URL 模板 | `/{realm}/avatar/{avatar_id}/avatar-{size}.png` |
-| `baseurl` | `string` | 对外访问头像时使用的 URL 前缀，不影响磁盘存储位置 | `/realms/` |
-| `default-avatar` | `string` | 默认头像路径模板 | `/{realm}/avatar/default.png` |
+| 键                | 类型       | 说明                          | 默认值                                             |
+|------------------|----------|-----------------------------|-------------------------------------------------|
+| `root`           | `string` | 文件存储根目录                     | `storage`                                       |
+| `route`          | `string` | 用户头像的文件路径与 URL 模板           | `/{realm}/avatar/{avatar_id}/avatar-{size}.png` |
+| `baseurl`        | `string` | 对外访问头像时使用的 URL 前缀，不影响磁盘存储位置 | `/realms/`                                      |
+| `default-avatar` | `string` | 默认头像路径模板                    | `/{realm}/avatar/default.png`                   |
 
 说明：
+
 - 文件系统实现会把 `route` 同时用于“磁盘路径模板”和“对外 URL 模板”。
 - `baseurl` 只用于拼接“返回给客户端的访问地址”，不用于决定文件保存到哪里。
 - 文件实际保存位置由 `root + route` 决定。
@@ -57,16 +58,17 @@
   磁盘路径是 `storage/myrealm/avatar/123/avatar-lg.png`
   对外地址是 `/realms/myrealm/avatar/123/avatar-lg.png`
 - 默认头像地址由 `default-avatar` 决定，因此默认头像的实际 URL 通常是 `/realms/{realm}/avatar/default.png`。
-- 如果同时设置了 `publicBaseUrl`，REST JSON 和 OIDC 最终返回给客户端的完整地址会以 `publicBaseUrl` 为前缀，而不是当前 Keycloak 请求域名。
+- 如果同时设置了 `publicBaseUrl`，REST JSON 和 OIDC 最终返回给客户端的完整地址会以 `publicBaseUrl` 为前缀，而不是当前
+  Keycloak 请求域名。
 
 ## API
 
 ### 通用查询参数
 
-| 参数 | 类型 | 说明 | 默认值 |
-|---|---|---|---|
-| `size` | `enum(xs, sm, md, lg, xl, xxl)` | 头像尺寸；非法值会回退到 `defaultSize` | 配置中的 `defaultSize` |
-| `format` | `enum(raw, json)` | `raw` 返回图片或重定向；`json` 返回 JSON | `raw` |
+| 参数       | 类型                              | 说明                            | 默认值                |
+|----------|---------------------------------|-------------------------------|--------------------|
+| `size`   | `enum(xs, sm, md, lg, xl, xxl)` | 头像尺寸；非法值会回退到 `defaultSize`    | 配置中的 `defaultSize` |
+| `format` | `enum(raw, json)`               | `raw` 返回图片或重定向；`json` 返回 JSON | `raw`              |
 
 ### 通过用户 ID 获取头像
 
@@ -105,6 +107,7 @@ GET /realms/{realm}/avatar?size={size}&format={format}
 ```
 
 行为说明：
+
 - 已登录时返回当前用户头像。
 - 未登录且 `format=json` 时返回 `403 Forbidden`。
 - 未登录且 `format=raw` 时回退到默认头像。
@@ -116,6 +119,7 @@ GET /realms/{realm}/avatar/default?size={size}&format={format}
 ```
 
 行为说明：
+
 - `format=json` 时返回完整 URL。
 - 如果设置了 `publicBaseUrl`，则完整 URL 会优先使用该前缀。
 - `format=json` 时返回默认头像地址。
@@ -133,6 +137,7 @@ Content-Type: multipart/form-data
 ```
 
 表单字段：
+
 - `image`: 必填，图片文件
 - `crop`: 可选，支持两种格式
   `{"x":0,"y":0,"size":100}`
@@ -185,6 +190,7 @@ HTTP/1.1 200 OK
 ```
 
 删除行为：
+
 - 删除各尺寸头像文件
 - 删除 `USER_AVATAR` 表中的对应记录
 - 清除用户属性 `avatar` 和 `avatarId`
@@ -196,6 +202,7 @@ GET /realms/{realm}/avatar/{avatar_id}/avatar-{size}.png
 ```
 
 说明：
+
 - 返回 PNG 图片
 - 支持 `ETag` 和 `Last-Modified`
 - 响应缓存时间受 `spi-avatar-provider-config.maxAge` 控制
@@ -205,6 +212,7 @@ GET /realms/{realm}/avatar/{avatar_id}/avatar-{size}.png
 JSON 模式下，接口会返回真实 HTTP 状态码，而不是固定 `200`。
 
 常见状态码：
+
 - `400 Bad Request`：缺少 `image`、上传内容不是有效图片、`crop` 参数非法
 - `403 Forbidden`：未认证或权限不足
 - `404 Not Found`：用户、头像或默认头像不存在
@@ -245,6 +253,7 @@ JSON 错误响应示例：
 ```
 
 说明：
+
 - `picture` 使用默认尺寸对应的头像 URL。
 - `picture_set` 只包含当前能生成出地址的尺寸。
 - 如果设置了 `publicBaseUrl`，则 `picture` 和 `picture_set` 里的完整 URL 会优先使用该前缀。
@@ -264,6 +273,7 @@ JSON 错误响应示例：
 #### 用户属性
 
 上传成功后会同步：
+
 - `avatarId`: 头像唯一标识
 - `avatar`: 默认尺寸头像 URL；如果过长无法写入用户属性，则写入 `"provided"`
 
