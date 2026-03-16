@@ -21,6 +21,10 @@ public class FSAvatarStorageProvider extends AvatarStorageProviderAbstract {
         this.config = config;
     }
 
+    public FSAvatarStorageConfig getConfig() {
+        return config;
+    }
+
     @Override
     public boolean hasAvatar(String realmName, String userId, String avatarId, String defaultSize){
         return new File(config.getAvatarPath(realmName, userId, avatarId, defaultSize)).exists();
@@ -28,6 +32,11 @@ public class FSAvatarStorageProvider extends AvatarStorageProviderAbstract {
 
     @Override
     public boolean saveAvatarImage(String realmName, String userId, String avatarId, InputStream input, String size) {
+        if (input == null) {
+            logger.error("Failed to save avatar image because input stream is null");
+            return false;
+        }
+
         String filePath = config.getAvatarPath(realmName, userId, avatarId, size);
         File avatarFile = new File(filePath);
         File avatarFolderPath = avatarFile.getParentFile();
@@ -37,14 +46,12 @@ public class FSAvatarStorageProvider extends AvatarStorageProviderAbstract {
                 return false;
             }
         }
-        try {
-            FileOutputStream avatarFileStream = new FileOutputStream(avatarFile);
+        try (InputStream source = input; FileOutputStream avatarFileStream = new FileOutputStream(avatarFile)) {
             byte[] buffer = new byte[10240];
             int bufferLen;
-            while((bufferLen = input.read(buffer)) > 0){
+            while((bufferLen = source.read(buffer)) > 0){
                 avatarFileStream.write(buffer, 0, bufferLen);
             }
-            avatarFileStream.close();
             return true;
         } catch(Exception e){
             logger.error("Failed to save avatar image to " + filePath + ": " + e.getMessage(), e);

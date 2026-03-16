@@ -17,6 +17,22 @@ public class FSAvatarStorageConfig {
         this.defaultAvatar = scope.get("default-avatar", "/{realm}/avatar/default.png");
     }
 
+    public String getStorageRoot() {
+        return storageRoot;
+    }
+
+    public String getPathFormat() {
+        return pathFormat;
+    }
+
+    public String getUrlRoot() {
+        return urlRoot;
+    }
+
+    public String getDefaultAvatar() {
+        return defaultAvatar;
+    }
+
     public String getAvatarPath(String realm, String userId, String avatarId, String size){
         return getPath(realm, userId, avatarId, size, pathFormat, storageRoot);
     }

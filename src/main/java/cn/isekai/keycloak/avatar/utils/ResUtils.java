@@ -14,14 +14,22 @@ import java.util.Map;
 
 public class ResUtils {
     public static Response responseJson(Map<String, Object> entity) {
+        return responseJson(Response.Status.OK, entity);
+    }
+
+    public static Response responseJson(Response.Status status, Map<String, Object> entity) {
         ObjectMapper mapper = new ObjectMapper();
         CacheControl cacheControl = new CacheControl();
         cacheControl.setNoCache(true);
         try {
             String jsonStr = mapper.writeValueAsString(entity);
-            return Response.ok(jsonStr).type(MediaType.APPLICATION_JSON).build();
+            return Response.status(status).entity(jsonStr).cacheControl(cacheControl).type(MediaType.APPLICATION_JSON).build();
         } catch (JsonProcessingException e) {
-            return Response.ok("{status:0,error:\"Internal Server Error\"}").cacheControl(cacheControl).type(MediaType.APPLICATION_JSON).build();
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity("{\"status\":500,\"error\":\"internal server error\"}")
+                    .cacheControl(cacheControl)
+                    .type(MediaType.APPLICATION_JSON)
+                    .build();
         }
     }
 
@@ -31,11 +39,11 @@ public class ResUtils {
         if (isJson) {
             Map<String, Object> res = new HashMap<>();
 
-            res.put("status", 500);
+            res.put("status", 400);
             res.put("error", "bad request");
             res.put("errormsg", "httpBadRequest");
 
-            return responseJson(res);
+            return responseJson(Response.Status.BAD_REQUEST, res);
         } else {
             return Response.status(Response.Status.BAD_REQUEST).cacheControl(cacheControl).entity("400 - Bad request").build();
         }
@@ -51,7 +59,7 @@ public class ResUtils {
             res.put("error", "internal server error");
             res.put("errormsg", "httpInternalServerError");
 
-            return responseJson(res);
+            return responseJson(Response.Status.INTERNAL_SERVER_ERROR, res);
         } else {
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR).cacheControl(cacheControl).entity("500 - Internal Server Error").build();
         }
@@ -67,7 +75,7 @@ public class ResUtils {
             res.put("error", "access denied");
             res.put("errormsg", "accessDenied");
 
-            return responseJson(res);
+            return responseJson(Response.Status.FORBIDDEN, res);
         } else {
             return Response.status(Response.Status.FORBIDDEN).cacheControl(cacheControl).entity("403 - Access denied").build();
         }
@@ -83,7 +91,7 @@ public class ResUtils {
             res.put("error", "resource not found");
             res.put("errormsg", "avatarNotFound");
 
-            return responseJson(res);
+            return responseJson(Response.Status.NOT_FOUND, res);
         } else {
             return Response.status(Response.Status.NOT_FOUND).cacheControl(cacheControl).entity("404 - Resource not found").build();
         }

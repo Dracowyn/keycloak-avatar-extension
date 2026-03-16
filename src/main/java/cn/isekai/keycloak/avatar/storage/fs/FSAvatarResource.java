@@ -48,14 +48,13 @@ public class FSAvatarResource {
                                             @HeaderParam("if-modified-since") String ifModifiedSince) {
         String realmName = session.getContext().getRealm().getName();
         String rootPath = fsConfig.getStorageRoot();
-        if ("/".equals(rootPath.substring(rootPath.length() - 1))) {
-            rootPath = rootPath.substring(0, rootPath.length() - 1);
+        java.nio.file.Path avatarBasePath = java.nio.file.Path.of(rootPath, realmName, "avatar").toAbsolutePath().normalize();
+        java.nio.file.Path requestedPath = avatarBasePath.resolve(path).normalize();
+        if (!requestedPath.startsWith(avatarBasePath)) {
+            return ResUtils.responseNotFound(false);
         }
 
-        String filePath = String.format("%s/%s/avatar/%s", rootPath, realmName, path);
-        //logger.info("Static file: " + filePath);
-
-        File staticFile = new File(filePath);
+        File staticFile = requestedPath.toFile();
         if (!staticFile.exists()) {
             return ResUtils.responseNotFound(false);
         }
@@ -68,38 +67,38 @@ public class FSAvatarResource {
         long fileSize = staticFile.length();
         String eTag = ResUtils.md5(String.format("%d%d", lastModified.getTime(), fileSize));
 
-        boolean ifModified = false;
+        boolean shouldReturnContent = true;
         if (ifModifiedSince != null) {
             Date clientLastModified = DateUtils.parseDate(ifModifiedSince);
-            long clientLastModifiedTime = clientLastModified.getTime() / 1000;
-            long lastModifiedTime = lastModified.getTime() / 1000;
-            //logger.info(String.format("clientLastModified: %d, lastModified: %d", clientLastModifiedTime, lastModifiedTime));
-            if (clientLastModifiedTime < lastModifiedTime) {
-                ifModified = true;
+            if (clientLastModified != null) {
+                long clientLastModifiedTime = clientLastModified.getTime() / 1000;
+                long lastModifiedTime = lastModified.getTime() / 1000;
+                if (clientLastModifiedTime >= lastModifiedTime) {
+                    shouldReturnContent = false;
+                }
             }
         }
 
         if (ifNoneMatch != null && ifNoneMatch.equals(eTag)) {
-            //logger.info(String.format("clientETag: %s, eTag: %s", ifNoneMatch, eTag));
-            ifModified = true;
+            shouldReturnContent = false;
         }
 
         if (ifModifiedSince == null && ifNoneMatch == null) {
-            ifModified = true;
+            shouldReturnContent = true;
         }
 
-        // deal with cache
-        if (!ifModified) {
-
+        if (!shouldReturnContent) {
             return Response
                     .status(Response.Status.NOT_MODIFIED)
                     .type("image/png")
+                    .header("E-Tag", eTag)
+                    .lastModified(lastModified)
                     .build();
         }
 
         try {
             CacheControl cc = new CacheControl();
-            cc.setMaxAge(MAX_AGE);
+            cc.setMaxAge(Math.max(0, session.getProvider(ConfigService.class).getMaxAge()));
             cc.setPrivate(true);
 
             return Response

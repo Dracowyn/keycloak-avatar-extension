@@ -3,13 +3,11 @@ package cn.isekai.keycloak.avatar.protocol.oidc.mappers;
 import cn.isekai.keycloak.avatar.jpa.UserAvatarEntity;
 import cn.isekai.keycloak.avatar.spi.ConfigService;
 import cn.isekai.keycloak.avatar.storage.AvatarStorageProvider;
-import cn.isekai.keycloak.avatar.storage.fs.FSAvatarStorageProvider;
 import org.keycloak.models.*;
 import org.keycloak.protocol.oidc.mappers.*;
 import org.keycloak.provider.ProviderConfigProperty;
 import org.keycloak.representations.IDToken;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -123,7 +121,7 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
                                          ConfigService configService, KeycloakSession keycloakSession, String realmName) {
         UserAvatarEntity userAvatarEntity = UserAvatarEntity.findByUserId(keycloakSession, user.getId());
 
-        if (userAvatarEntity != null && !userAvatarEntity.getStorage().isEmpty()) {
+        if (userAvatarEntity != null && userAvatarEntity.getStorage() != null && !userAvatarEntity.getStorage().isEmpty()) {
             AvatarStorageProvider storageProvider = keycloakSession.getProvider(AvatarStorageProvider.class, userAvatarEntity.getStorage());
 
             if (storageProvider != null) {
@@ -132,7 +130,7 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
             }
 
             String fallbackUrl = userAvatarEntity.getFallbackURL();
-            if (!fallbackUrl.isEmpty()) {
+            if (fallbackUrl != null && !fallbackUrl.isEmpty()) {
                 token.getOtherClaims().put("picture", fallbackUrl);
                 return;
             }
@@ -154,10 +152,12 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
      */
     private void generateAvatarClaims(IDToken token, AvatarStorageProvider storageProvider, String userId,
                                       String avatarId, ConfigService configService, KeycloakSession keycloakSession, String realmName) {
-        String baseUri = keycloakSession.getContext().getUri().getBaseUri().toString();
-
         String mainAvatarPath = storageProvider.getAvatarURL(realmName, userId, avatarId, configService.getDefaultSize(), false);
-        String mainAvatarUrl = buildCompleteUrl(baseUri, mainAvatarPath);
+        String mainAvatarUrl = configService.toExternalUrl(keycloakSession, mainAvatarPath);
+        if (mainAvatarUrl == null) {
+            setDefaultAvatarClaim(keycloakSession, token, realmName);
+            return;
+        }
         token.getOtherClaims().put("picture", mainAvatarUrl);
 
         Map<String, String> pictureSet = new HashMap<>();
@@ -165,41 +165,20 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
             String sizeName = sizeEntry.getKey();
             Integer sizePixels = sizeEntry.getValue();
             String sizeAvatarPath = storageProvider.getAvatarURL(realmName, userId, avatarId, sizeName, false);
-            String sizeAvatarUrl = buildCompleteUrl(baseUri, sizeAvatarPath);
-            String sizeLabel = String.format("%dpx", sizePixels);
-            pictureSet.put(sizeLabel, sizeAvatarUrl);
+            String sizeAvatarUrl = configService.toExternalUrl(keycloakSession, sizeAvatarPath);
+            if (sizeAvatarUrl != null) {
+                String sizeLabel = String.format("%dpx", sizePixels);
+                pictureSet.put(sizeLabel, sizeAvatarUrl);
+            }
         }
-        token.getOtherClaims().put("picture_set", pictureSet);
-    }
-
-    /**
-     * 构建完整的URL
-     *
-     * @param baseUri 基础URI
-     * @param path    路径
-     * @return 完整的URL
-     */
-    private String buildCompleteUrl(String baseUri, String path) {
-        if (path == null || path.isEmpty()) {
-            return baseUri;
+        if (!pictureSet.isEmpty()) {
+            token.getOtherClaims().put("picture_set", pictureSet);
         }
-
-        if (path.startsWith("http://") || path.startsWith("https://")) {
-            return path;
-        }
-
-        String cleanBaseUri = baseUri.endsWith("/") ? baseUri.substring(0, baseUri.length() - 1) : baseUri;
-        String cleanPath = path.startsWith("/") ? path : "/" + path;
-
-        return cleanBaseUri + cleanPath;
     }
 
     /**
      * 设置默认头像声明到 token 中
      * <p>
-     * 默认头像使用固定格式：realms/{realmName}/avatar/default
-     * 只有当默认头像文件存在时才设置 picture 字段
-     *
      * @param keycloakSession Keycloak 会话
      * @param token           ID Token 实例
      * @param realmName       域名
@@ -209,33 +188,11 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
         AvatarStorageProvider storageProvider = configService.getStorageService(keycloakSession);
 
         if (storageProvider != null) {
-            // 检查默认头像是否存在
-            if (hasDefaultAvatar(storageProvider, realmName, configService.getDefaultSize())) {
-                String defaultAvatarPath = String.format("realms/%s/avatar/default", realmName);
-                String baseUri = keycloakSession.getContext().getUri().getBaseUri().toString();
-                defaultAvatarPath = buildCompleteUrl(baseUri, defaultAvatarPath);
-                token.getOtherClaims().put("picture", defaultAvatarPath);
+            String defaultAvatarPath = storageProvider.getAvatarURL(realmName, "", "", configService.getDefaultSize(), true);
+            String defaultAvatarUrl = configService.toExternalUrl(keycloakSession, defaultAvatarPath);
+            if (defaultAvatarUrl != null) {
+                token.getOtherClaims().put("picture", defaultAvatarUrl);
             }
-            // 如果默认头像不存在，则不设置 picture 字段
         }
-    }
-
-    /**
-     * 检查默认头像是否存在
-     *
-     * @param storageProvider 存储提供者
-     * @param realmName       域名
-     * @param defaultSize     默认尺寸
-     * @return 默认头像是否存在
-     */
-    private boolean hasDefaultAvatar(AvatarStorageProvider storageProvider, String realmName, String defaultSize) {
-        // 如果是文件系统存储提供者，直接检查文件是否存在
-        if (storageProvider instanceof FSAvatarStorageProvider fsProvider) {
-            String defaultAvatarPath = fsProvider.getConfig().getDefaultAvatarPath(realmName, defaultSize);
-            return new File(defaultAvatarPath).exists();
-        }
-
-        // 对于其他存储提供者，使用通用方法
-        return storageProvider.getAvatarURL(realmName, "", "", defaultSize, true) != null;
     }
 }

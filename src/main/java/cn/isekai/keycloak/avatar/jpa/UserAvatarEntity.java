@@ -54,6 +54,54 @@ public class UserAvatarEntity {
     @Setter
     private String eTag;
 
+    public String getUserId() {
+        return userId;
+    }
+
+    public void setUserId(String userId) {
+        this.userId = userId;
+    }
+
+    public String getAvatarId() {
+        return avatarId;
+    }
+
+    public void setAvatarId(String avatarId) {
+        this.avatarId = avatarId;
+    }
+
+    public LocalDateTime getUpdateAt() {
+        return updateAt;
+    }
+
+    public void setUpdateAt(LocalDateTime updateAt) {
+        this.updateAt = updateAt;
+    }
+
+    public String getStorage() {
+        return storage;
+    }
+
+    public void setStorage(String storage) {
+        this.storage = storage;
+    }
+
+    public String getFallbackURL() {
+        return fallbackURL;
+    }
+
+    public void setFallbackURL(String fallbackURL) {
+        this.fallbackURL = fallbackURL;
+    }
+
+    public String getETag() {
+        return eTag;
+    }
+
+    public void setETag(String eTag) {
+        this.eTag = eTag;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -99,6 +147,16 @@ public class UserAvatarEntity {
             em.merge(entity);
         }
 
+        return true;
+    }
+
+    public static boolean deleteByUserId(KeycloakSession session, String userId) {
+        UserAvatarEntity entity = findByUserId(session, userId);
+        if (entity == null) {
+            return true;
+        }
+
+        getEntityManager(session).remove(entity);
         return true;
     }
 }
