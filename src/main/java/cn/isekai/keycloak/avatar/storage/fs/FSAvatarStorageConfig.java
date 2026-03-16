@@ -1,10 +1,8 @@
 package cn.isekai.keycloak.avatar.storage.fs;
 
 import cn.isekai.keycloak.avatar.utils.ResUtils;
-import lombok.Getter;
 import org.keycloak.Config;
 
-@Getter
 public class FSAvatarStorageConfig {
     public final String storageRoot;
     public final String pathFormat;

@@ -1,7 +1,6 @@
 package cn.isekai.keycloak.avatar.spi;
 
 import cn.isekai.keycloak.avatar.storage.AvatarStorageProvider;
-import lombok.Getter;
 import org.keycloak.Config;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.provider.Provider;
@@ -10,7 +9,6 @@ import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
 
-@Getter
 public class ConfigService implements Provider {
     public static Map<String, Integer> sizeList = new HashMap<>() {
         {

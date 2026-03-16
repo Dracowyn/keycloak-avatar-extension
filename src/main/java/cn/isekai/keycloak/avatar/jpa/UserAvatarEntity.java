@@ -1,19 +1,12 @@
 package cn.isekai.keycloak.avatar.jpa;
 
 import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
-import lombok.Setter;
-import lombok.ToString;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.KeycloakSession;
 
 import java.time.LocalDateTime;
-import java.util.Date;
 import java.util.Objects;
 
-@ToString
-@RequiredArgsConstructor
 @Entity
 @Table(name = "USER_AVATAR")
 @NamedQueries({
@@ -25,33 +18,21 @@ import java.util.Objects;
 public class UserAvatarEntity {
     @Id
     @Column(name = "USER_ID")
-    @Getter
-    @Setter
     private String userId;
 
     @Column(name = "AVATAR_ID")
-    @Getter
-    @Setter
     private String avatarId;
 
     @Column(name = "UPDATE_AT", nullable = false)
-    @Getter
-    @Setter
     private LocalDateTime updateAt;
 
     @Column(name = "STORAGE")
-    @Getter
-    @Setter
     private String storage;
 
     @Column(name = "FALLBACK_URL")
-    @Getter
-    @Setter
     private String fallbackURL;
 
     @Column(name = "E_TAG")
-    @Getter
-    @Setter
     private String eTag;
 
     public String getUserId() {
