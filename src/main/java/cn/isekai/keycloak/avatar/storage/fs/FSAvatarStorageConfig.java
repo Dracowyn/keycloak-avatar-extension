@@ -1,6 +1,5 @@
 package cn.isekai.keycloak.avatar.storage.fs;
 
-import cn.isekai.keycloak.avatar.utils.ResUtils;
 import org.keycloak.Config;
 
 public class FSAvatarStorageConfig {
@@ -39,14 +38,6 @@ public class FSAvatarStorageConfig {
         return getPath(realm, userId, avatarId, size, pathFormat, urlRoot);
     }
 
-    private String getAvatarId(String realm, String userId) {
-        String avatarId = ResUtils.md5(realm + userId);
-        if (avatarId == null) {
-            avatarId = userId;
-        }
-        return avatarId;
-    }
-
     private String getPath(String realm, String userId, String avatarId, String size, String tpl, String urlRoot) {
         StringBuilder path = new StringBuilder();
         //如果末尾有斜杠则去除
@@ -66,9 +57,5 @@ public class FSAvatarStorageConfig {
 
     public String getDefaultAvatarURL(String realm, String size){
         return getPath(realm, "", "", size, defaultAvatar, urlRoot);
-    }
-
-    public String getDefaultAvatarURL(){
-        return urlRoot + defaultAvatar;
     }
 }

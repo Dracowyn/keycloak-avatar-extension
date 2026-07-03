@@ -6,20 +6,17 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.provider.Provider;
 
 import java.net.URI;
-import java.util.HashMap;
 import java.util.Map;
 
 public class ConfigService implements Provider {
-    public static Map<String, Integer> sizeList = new HashMap<>() {
-        {
-            put("xs", 32);
-            put("sm", 48);
-            put("md", 64);
-            put("lg", 128);
-            put("xl", 256);
-            put("xxl", 512);
-        }
-    };
+    public static final Map<String, Integer> sizeList = Map.of(
+            "xs", 32,
+            "sm", 48,
+            "md", 64,
+            "lg", 128,
+            "xl", 256,
+            "xxl", 512
+    );
 
     private static final int MAX_AGE = 1800;
 

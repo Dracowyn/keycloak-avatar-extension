@@ -19,9 +19,6 @@ import java.util.Date;
 public class FSAvatarResource {
     private static final Logger logger = Logger.getLogger(FSAvatarResource.class);
 
-    public static final int MAX_AGE = 86400;
-    public static String DEFAULT_SIZE = "lg";
-
     protected KeycloakSession session;
     private FSAvatarStorageConfig fsConfig;
 
@@ -33,12 +30,9 @@ public class FSAvatarResource {
     }
 
     public FSAvatarResource(KeycloakSession session,
-                            ConfigService config,
                             FSAvatarStorageProvider fsProvider) {
         this.session = session;
         this.fsConfig = fsProvider.getConfig();
-
-        DEFAULT_SIZE = config.getDefaultSize();
     }
 
     @GET

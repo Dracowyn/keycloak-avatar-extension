@@ -9,7 +9,9 @@ Keycloak，可通过 REST API 和 Token Claim 使用头像信息。
 ## 运行环境
 
 - Java 21
-- Keycloak 26.x
+- Keycloak 26.x（当前基于 26.6.4 构建）
+
+> `org.keycloak.*` 依赖均为 `provided` scope，由宿主 Keycloak 运行时提供。请确保部署的 Keycloak 版本不低于构建所用版本（当前 26.6.4）。
 
 ## 功能特性
 
@@ -36,7 +38,7 @@ Keycloak，可通过 REST API 和 Token Claim 使用头像信息。
 说明：
 
 - `publicBaseUrl` 适合放 CDN 域名、网关域名或反向代理后的统一公网入口，例如 `https://cdn.example.com`。
-- 如果设置了 `publicBaseUrl`，REST 和 OIDC 中返回的完整 URL 会优先使用它。
+- 如果设置了 `publicBaseUrl`，REST、OIDC 以及 `alwaysRedirect=true` 时的重定向地址都会优先使用它。
 - 兼容别名：`cdnUrl`。
 
 ### `spi-avatar-storage-file`
@@ -301,6 +303,7 @@ cp target/avatar-extension-{version}.jar $KEYCLOAK_HOME/providers/
 - 当前版本的 REST JSON 响应中的 `avatar` / `avatar_tpl` / 默认头像地址使用完整 URL。
 - 当前版本的 OIDC 默认头像 `picture` 使用完整 URL，默认文件系统实现通常是 `/realms/{realm}/avatar/default.png`。
 - 如果设置了 `publicBaseUrl`，REST 和 OIDC 返回的完整地址会优先使用该前缀；`cdnUrl` 可作为兼容别名。
+- 自 `1.4.0` 起，`alwaysRedirect=true` 模式下的重定向 `Location` 也会应用 `publicBaseUrl` 前缀（此前仅 REST JSON 和 OIDC 生效）。若此前依赖重定向使用 Keycloak 自身请求域名，请留意该变化。
 - `crop` 目前同时兼容 JSON 格式和逗号分隔格式。
 
 ## 存储提供者

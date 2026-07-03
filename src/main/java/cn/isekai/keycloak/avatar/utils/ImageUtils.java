@@ -1,7 +1,5 @@
 package cn.isekai.keycloak.avatar.utils;
 
-import org.jboss.logging.Logger;
-
 import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -15,7 +13,6 @@ import java.io.InputStream;
  * 原生 Java 图像处理工具类，替代 thumbnailator
  */
 public class ImageUtils {
-    private static final Logger logger = Logger.getLogger(ImageUtils.class);
 
     /**
      * 裁剪图片
@@ -169,79 +166,5 @@ public class ImageUtils {
      */
     public static BufferedImage inputStreamToBufferedImage(InputStream inputStream) throws IOException {
         return ImageIO.read(inputStream);
-    }
-
-    /**
-     * 处理头像图片：裁剪和生成多尺寸
-     *
-     * @param inputStream 原始图片输入流
-     * @param cropX       裁剪 x 坐标（可选，传 -1 表示不裁剪）
-     * @param cropY       裁剪 y 坐标（可选，传 -1 表示不裁剪）
-     * @param cropSize    裁剪尺寸（可选，传 -1 表示不裁剪）
-     * @param targetSize  目标尺寸
-     * @return 处理后的图片输入流
-     * @throws IOException IO 异常
-     */
-    public static InputStream processAvatar(InputStream inputStream, int cropX, int cropY, int cropSize, int targetSize) throws IOException {
-        BufferedImage sourceImage = inputStreamToBufferedImage(inputStream);
-
-        // 如果需要裁剪
-        BufferedImage processedImage = sourceImage;
-        if (cropX >= 0 && cropY >= 0 && cropSize > 0) {
-            processedImage = cropImage(sourceImage, cropX, cropY, cropSize);
-        }
-
-        // 调整到目标尺寸
-        if (processedImage.getWidth() != targetSize || processedImage.getHeight() != targetSize) {
-            processedImage = resizeImage(processedImage, targetSize, targetSize);
-        }
-
-        return bufferedImageToInputStream(processedImage, "PNG");
-    }
-
-    /**
-     * 验证图片格式
-     *
-     * @param inputStream 输入流
-     * @return 是否为有效的图片格式
-     */
-    public static boolean isValidImage(InputStream inputStream) {
-        try {
-            BufferedImage image = ImageIO.read(inputStream);
-            return image != null;
-        } catch (IOException e) {
-            logger.warn("Invalid image format: " + e.getMessage());
-            return false;
-        }
-    }
-
-    /**
-     * 高质量 JPEG 输出（可选方法）
-     *
-     * @param image   图片对象
-     * @param quality 质量参数 (0.0f - 1.0f，1.0f 为最高质量)
-     * @return InputStream 流
-     * @throws IOException IO 异常
-     */
-    public static InputStream bufferedImageToHighQualityJpeg(BufferedImage image, float quality) throws IOException {
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-
-        javax.imageio.ImageWriter writer = ImageIO.getImageWritersByFormatName("JPEG").next();
-        javax.imageio.ImageWriteParam param = writer.getDefaultWriteParam();
-
-        if (param.canWriteCompressed()) {
-            param.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT);
-            // 设置质量
-            param.setCompressionQuality(quality);
-        }
-
-        javax.imageio.stream.ImageOutputStream ios = ImageIO.createImageOutputStream(baos);
-        writer.setOutput(ios);
-        writer.write(null, new javax.imageio.IIOImage(image, null, null), param);
-
-        writer.dispose();
-        ios.close();
-
-        return new ByteArrayInputStream(baos.toByteArray());
     }
 }

@@ -35,11 +35,6 @@ import static cn.isekai.keycloak.avatar.utils.ResUtils.*;
 public class AvatarResource {
     private static final Logger logger = Logger.getLogger(AvatarResource.class);
 
-    public static final String STATE_CHECKER_ATTRIBUTE = "state_checker";
-    public static final String STATE_CHECKER_PARAMETER = "stateChecker";
-
-    public static String DEFAULT_SIZE = "lg";
-    protected static final String RESPONSE_FORMAT_PARAMETER = "image";
     protected static final String AVATAR_IMAGE_PARAMETER = "image";
     protected static final String AVATAR_CROP_PARAMETER = "crop";
 
@@ -59,8 +54,6 @@ public class AvatarResource {
     public AvatarResource(KeycloakSession session, ConfigService config) {
         this.session = session;
         this.config = config;
-
-        DEFAULT_SIZE = config.getDefaultSize();
     }
 
     public AvatarStorageProvider getAvatarStorageProvider() {
@@ -174,8 +167,8 @@ public class AvatarResource {
             }
         } else {
             if (config.isAlwaysRedirect()) {
-                String avatarUrl = storageProvider
-                        .getAvatarURL(realmName, user.getId(), avatarId, size, true);
+                String avatarUrl = config.toExternalUrl(session, storageProvider
+                        .getAvatarURL(realmName, user.getId(), avatarId, size, true));
                 if (avatarUrl == null && config.getDefaultAvatar() != null) {
                     return responseRedirectTo(config.getDefaultAvatar());
                 }
@@ -409,13 +402,6 @@ public class AvatarResource {
     @DELETE
     @Path("/by-userid/{user_id}")
     public Response deleteUserAvatar(@PathParam("user_id") String userId) {
-        UserModel user = session.users().getUserById(session.getContext().getRealm(), userId);
-        CacheControl cacheControl = new CacheControl();
-        cacheControl.setNoCache(true);
-        if (user == null) {
-            return responseNotFound(true);
-        }
-
         AdminAuth auth = checkAdminAuthentication(session);
         if (auth == null) {
             return responseNotAuthorized(true);
@@ -425,6 +411,14 @@ public class AvatarResource {
         if (cannotManageUsers(realmAuth)) {
             return responseNotAuthorized(true);
         }
+
+        UserModel user = session.users().getUserById(session.getContext().getRealm(), userId);
+        if (user == null) {
+            return responseNotFound(true);
+        }
+
+        CacheControl cacheControl = new CacheControl();
+        cacheControl.setNoCache(true);
 
         String realmId = session.getContext().getRealm().getId();
         String realmName = session.getContext().getRealm().getName();
@@ -480,7 +474,7 @@ public class AvatarResource {
     @Path("")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response uploadCurrentUserAvatarImage(@Context UriInfo uriInfo) {
+    public Response uploadCurrentUserAvatarImage() {
         AuthenticationManager.AuthResult auth = checkUserAuthentication(session);
         if (auth == null) {
             return responseNotAuthorized(true);
@@ -514,7 +508,8 @@ public class AvatarResource {
         } else {
             if (config.isAlwaysRedirect()) {
                 if (config.getDefaultAvatar() != null) {
-                    String defaultAvatar = getAvatarStorageProvider().getAvatarURL(realmName, "", "", size, true);
+                    String defaultAvatar = config.toExternalUrl(session,
+                            getAvatarStorageProvider().getAvatarURL(realmName, "", "", size, true));
                     if (defaultAvatar != null) {
                         return responseRedirectTo(defaultAvatar);
                     }
@@ -535,21 +530,6 @@ public class AvatarResource {
             }
         }
         return responseNotFound(isJson);
-    }
-
-    private boolean isValidStateChecker() {
-        try {
-            MultivaluedMap<String, FormPartValue> input = session.getContext().getHttpRequest().getMultiPartFormParameters();
-            String actualStateChecker = null;
-            if (input.containsKey(STATE_CHECKER_PARAMETER)) {
-                actualStateChecker = input.getFirst(STATE_CHECKER_PARAMETER).asString();
-            }
-            String requiredStateChecker = (String) session.getAttribute(STATE_CHECKER_ATTRIBUTE);
-
-            return Objects.equals(requiredStateChecker, actualStateChecker);
-        } catch (Exception ex) {
-            return false;
-        }
     }
 
     private static boolean cannotManageUsers(AdminPermissionEvaluator realmAuth) {

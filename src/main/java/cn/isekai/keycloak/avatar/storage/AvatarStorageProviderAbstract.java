@@ -35,12 +35,10 @@ public abstract class AvatarStorageProviderAbstract implements AvatarStorageProv
                 // 调整到目标尺寸
                 BufferedImage resizedImage = ImageUtils.resizeImage(processedImage, entries.getValue(), entries.getValue());
 
-                // 转换为 InputStream
-                InputStream resizedImageStream = ImageUtils.bufferedImageToInputStream(resizedImage, "PNG");
-
-                // 保存对应尺寸的文件
-                succeed = succeed && this.saveAvatarImage(realmName, userId, avatarId, resizedImageStream, entries.getKey());
-                resizedImageStream.close();
+                // 转换为 InputStream 并保存对应尺寸的文件
+                try (InputStream resizedImageStream = ImageUtils.bufferedImageToInputStream(resizedImage, "PNG")) {
+                    succeed = succeed && this.saveAvatarImage(realmName, userId, avatarId, resizedImageStream, entries.getKey());
+                }
             }
             return succeed;
         } catch (IOException ex) {

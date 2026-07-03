@@ -1,7 +1,6 @@
 package cn.isekai.keycloak.avatar.storage.fs;
 
 import cn.isekai.keycloak.avatar.rest.AvatarResource;
-import cn.isekai.keycloak.avatar.spi.ConfigService;
 import cn.isekai.keycloak.avatar.storage.AvatarStorageProviderAbstract;
 import org.jboss.logging.Logger;
 import org.keycloak.models.KeycloakSession;
@@ -132,7 +131,6 @@ public class FSAvatarStorageProvider extends AvatarStorageProviderAbstract {
 
     @Override
     public Object getResource() {
-        ConfigService config = session.getProvider(ConfigService.class);
-        return new FSAvatarResource(session, config, this);
+        return new FSAvatarResource(session, this);
     }
 }
