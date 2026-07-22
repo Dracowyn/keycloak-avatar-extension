@@ -41,7 +41,7 @@ public class FSAvatarStorageConfig {
     private String getPath(String realm, String userId, String avatarId, String size, String tpl, String urlRoot) {
         StringBuilder path = new StringBuilder();
         //如果末尾有斜杠则去除
-        if ("/".equals(urlRoot.substring(urlRoot.length() - 1))) {
+        if (!urlRoot.isEmpty() && urlRoot.endsWith("/")) {
             urlRoot = urlRoot.substring(0, urlRoot.length() - 1);
         }
         path.append(urlRoot);

@@ -9,12 +9,6 @@ import java.util.Objects;
 
 @Entity
 @Table(name = "USER_AVATAR")
-@NamedQueries({
-        @NamedQuery(
-                name = "getAvatarByUser",
-                query = "SELECT a FROM UserAvatarEntity a WHERE a.userId=:user_id"
-        )
-})
 public class UserAvatarEntity {
     @Id
     @Column(name = "USER_ID")
@@ -100,7 +94,7 @@ public class UserAvatarEntity {
 
     @Override
     public int hashCode() {
-        return userId.hashCode();
+        return Objects.hashCode(userId);
     }
 
     private static EntityManager getEntityManager(KeycloakSession session) {
@@ -108,26 +102,14 @@ public class UserAvatarEntity {
     }
 
     public static UserAvatarEntity findByUserId(KeycloakSession session, String userId) {
-        try {
-            return getEntityManager(session)
-                    .createNamedQuery("getAvatarByUser", UserAvatarEntity.class)
-                    .setParameter("user_id", userId)
-                    .getSingleResult();
-        } catch (NoResultException ignored) {
-            return null;
-        }
+        // userId is the @Id, so a primary-key lookup is sufficient - no query needed.
+        return getEntityManager(session).find(UserAvatarEntity.class, userId);
     }
 
     public static boolean save(KeycloakSession session, UserAvatarEntity entity) {
-        EntityManager em = getEntityManager(session);
-
-        // insert
-        if (findByUserId(session, entity.getUserId()) == null) {
-            em.persist(entity);
-        } else { // update
-            em.merge(entity);
-        }
-
+        // merge() inserts new entities and updates existing ones in a single call,
+        // eliminating the find-then-persist race window between two concurrent uploads.
+        getEntityManager(session).merge(entity);
         return true;
     }
 

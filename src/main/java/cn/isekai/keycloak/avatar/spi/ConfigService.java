@@ -1,6 +1,7 @@
 package cn.isekai.keycloak.avatar.spi;
 
 import cn.isekai.keycloak.avatar.storage.AvatarStorageProvider;
+import org.jboss.logging.Logger;
 import org.keycloak.Config;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.provider.Provider;
@@ -9,6 +10,8 @@ import java.net.URI;
 import java.util.Map;
 
 public class ConfigService implements Provider {
+    private static final Logger logger = Logger.getLogger(ConfigService.class);
+
     public static final Map<String, Integer> sizeList = Map.of(
             "xs", 32,
             "sm", 48,
@@ -79,18 +82,23 @@ public class ConfigService implements Provider {
                 return pathOrUrl;
             }
 
-            URI sourceUri = URI.create(pathOrUrl);
-            StringBuilder relativePath = new StringBuilder();
-            if (sourceUri.getRawPath() != null && !sourceUri.getRawPath().isBlank()) {
-                relativePath.append(sourceUri.getRawPath());
+            try {
+                URI sourceUri = URI.create(pathOrUrl);
+                StringBuilder relativePath = new StringBuilder();
+                if (sourceUri.getRawPath() != null && !sourceUri.getRawPath().isBlank()) {
+                    relativePath.append(sourceUri.getRawPath());
+                }
+                if (sourceUri.getRawQuery() != null && !sourceUri.getRawQuery().isBlank()) {
+                    relativePath.append('?').append(sourceUri.getRawQuery());
+                }
+                if (sourceUri.getRawFragment() != null && !sourceUri.getRawFragment().isBlank()) {
+                    relativePath.append('#').append(sourceUri.getRawFragment());
+                }
+                return joinBaseUrl(publicBaseUrl, relativePath.toString());
+            } catch (IllegalArgumentException ex) {
+                logger.warn("Cannot parse avatar URL '" + pathOrUrl + "', returning it unchanged", ex);
+                return pathOrUrl;
             }
-            if (sourceUri.getRawQuery() != null && !sourceUri.getRawQuery().isBlank()) {
-                relativePath.append('?').append(sourceUri.getRawQuery());
-            }
-            if (sourceUri.getRawFragment() != null && !sourceUri.getRawFragment().isBlank()) {
-                relativePath.append('#').append(sourceUri.getRawFragment());
-            }
-            return joinBaseUrl(publicBaseUrl, relativePath.toString());
         }
 
         if (publicBaseUrl != null && !publicBaseUrl.isBlank()) {

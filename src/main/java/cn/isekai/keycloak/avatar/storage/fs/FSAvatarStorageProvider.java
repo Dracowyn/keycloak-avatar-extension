@@ -1,6 +1,5 @@
 package cn.isekai.keycloak.avatar.storage.fs;
 
-import cn.isekai.keycloak.avatar.rest.AvatarResource;
 import cn.isekai.keycloak.avatar.storage.AvatarStorageProviderAbstract;
 import org.jboss.logging.Logger;
 import org.keycloak.models.KeycloakSession;
@@ -8,7 +7,7 @@ import org.keycloak.models.KeycloakSession;
 import java.io.*;
 
 public class FSAvatarStorageProvider extends AvatarStorageProviderAbstract {
-    private static final Logger logger = Logger.getLogger(AvatarResource.class);
+    private static final Logger logger = Logger.getLogger(FSAvatarStorageProvider.class);
 
     public final KeycloakSession session;
     public final FSAvatarStorageConfig config;

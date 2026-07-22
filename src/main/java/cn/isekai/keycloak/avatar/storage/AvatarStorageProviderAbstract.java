@@ -24,10 +24,12 @@ public abstract class AvatarStorageProviderAbstract implements AvatarStorageProv
                 return false;
             }
 
-            // 如果需要裁剪，先进行裁剪
+            // 如果需要裁剪，先进行裁剪；否则，如果原图不是正方形，居中裁剪为正方形以避免拉伸变形
             BufferedImage processedImage = originalImage;
             if (cropParams != null) {
                 processedImage = ImageUtils.cropImage(originalImage, cropParams.x, cropParams.y, cropParams.size);
+            } else if (originalImage.getWidth() != originalImage.getHeight()) {
+                processedImage = ImageUtils.centerCropSquare(originalImage);
             }
 
             // 处理每个尺寸
@@ -36,8 +38,9 @@ public abstract class AvatarStorageProviderAbstract implements AvatarStorageProv
                 BufferedImage resizedImage = ImageUtils.resizeImage(processedImage, entries.getValue(), entries.getValue());
 
                 // 转换为 InputStream 并保存对应尺寸的文件
+                // 使用 &= （非短路）以确保即使某个尺寸保存失败，后续尺寸仍会尝试保存
                 try (InputStream resizedImageStream = ImageUtils.bufferedImageToInputStream(resizedImage, "PNG")) {
-                    succeed = succeed && this.saveAvatarImage(realmName, userId, avatarId, resizedImageStream, entries.getKey());
+                    succeed &= this.saveAvatarImage(realmName, userId, avatarId, resizedImageStream, entries.getKey());
                 }
             }
             return succeed;

@@ -51,6 +51,22 @@ public class ImageUtils {
     }
 
     /**
+     * 将图片居中裁剪为正方形，避免非正方形图片被拉伸变形。
+     * 边长取宽高中的较小值，裁剪区域在原图中居中。
+     *
+     * @param src 源图片
+     * @return 居中裁剪后的正方形图片
+     */
+    public static BufferedImage centerCropSquare(BufferedImage src) {
+        int width = src.getWidth();
+        int height = src.getHeight();
+        int size = Math.min(width, height);
+        int x = (width - size) / 2;
+        int y = (height - size) / 2;
+        return cropImage(src, x, y, size);
+    }
+
+    /**
      * 调整图片尺寸
      *
      * @param sourceImage  源图片

@@ -129,9 +129,11 @@ GET /realms/{realm}/avatar/default?size={size}&format={format}
 
 ### 上传头像
 
+写操作（上传、删除）仅支持 Bearer token 认证，不接受身份 Cookie，以防止 CSRF 攻击。
+
 #### 通过用户 ID 上传
 
-需要管理员可管理用户权限。
+需要 Bearer token，且需要管理员可管理用户权限。
 
 ```http
 POST /realms/{realm}/avatar/by-userid/{user_id}
@@ -157,7 +159,7 @@ Content-Type: multipart/form-data
 
 #### 通过用户名上传
 
-需要管理员可管理用户权限。
+需要 Bearer token，且需要管理员可管理用户权限。
 
 ```http
 POST /realms/{realm}/avatar/by-username/{username}
@@ -168,7 +170,7 @@ Content-Type: multipart/form-data
 
 #### 当前用户上传
 
-需要用户已登录。
+需要提供有效的 Bearer token（不接受身份 Cookie）。
 
 ```http
 POST /realms/{realm}/avatar
@@ -179,7 +181,7 @@ Content-Type: multipart/form-data
 
 ### 删除头像
 
-仅支持通过用户 ID 删除，需要管理员可管理用户权限。
+仅支持通过用户 ID 删除，需要 Bearer token，且需要管理员可管理用户权限。
 
 ```http
 DELETE /realms/{realm}/avatar/by-userid/{user_id}

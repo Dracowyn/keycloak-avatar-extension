@@ -3,12 +3,13 @@ package cn.isekai.keycloak.avatar.storage.fs;
 import cn.isekai.keycloak.avatar.spi.ConfigService;
 import cn.isekai.keycloak.avatar.utils.ResUtils;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.core.CacheControl;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.EntityTag;
+import jakarta.ws.rs.core.Request;
 import jakarta.ws.rs.core.Response;
-import org.apache.http.client.utils.DateUtils;
 import org.jboss.logging.Logger;
 import org.keycloak.models.KeycloakSession;
 
@@ -38,8 +39,7 @@ public class FSAvatarResource {
     @GET
     @Path("/{path:.*\\.png$}")
     public Response getUserAvatarStaticById(@PathParam("path") String path,
-                                            @HeaderParam("if-none-match") String ifNoneMatch,
-                                            @HeaderParam("if-modified-since") String ifModifiedSince) {
+                                            @Context Request request) {
         String realmName = session.getContext().getRealm().getName();
         String rootPath = fsConfig.getStorageRoot();
         java.nio.file.Path avatarBasePath = java.nio.file.Path.of(rootPath, realmName, "avatar").toAbsolutePath().normalize();
@@ -57,49 +57,29 @@ public class FSAvatarResource {
             return ResUtils.responseNotAuthorized(false);
         }
 
-        Date lastModified = new Date(staticFile.lastModified());
+        // Truncate to seconds: HTTP date headers only have second precision, so
+        // comparing against a millisecond-precision value would always evaluate
+        // as "modified" and defeat conditional requests.
+        Date lastModified = new Date(staticFile.lastModified() / 1000 * 1000);
         long fileSize = staticFile.length();
         String eTag = ResUtils.md5(String.format("%d%d", lastModified.getTime(), fileSize));
+        EntityTag entityTag = new EntityTag(eTag);
 
-        boolean shouldReturnContent = true;
-        if (ifModifiedSince != null) {
-            Date clientLastModified = DateUtils.parseDate(ifModifiedSince);
-            if (clientLastModified != null) {
-                long clientLastModifiedTime = clientLastModified.getTime() / 1000;
-                long lastModifiedTime = lastModified.getTime() / 1000;
-                if (clientLastModifiedTime >= lastModifiedTime) {
-                    shouldReturnContent = false;
-                }
-            }
-        }
+        CacheControl cc = new CacheControl();
+        cc.setMaxAge(Math.max(0, session.getProvider(ConfigService.class).getMaxAge()));
+        cc.setPrivate(true);
 
-        if (ifNoneMatch != null && ifNoneMatch.equals(eTag)) {
-            shouldReturnContent = false;
-        }
-
-        if (ifModifiedSince == null && ifNoneMatch == null) {
-            shouldReturnContent = true;
-        }
-
-        if (!shouldReturnContent) {
-            return Response
-                    .status(Response.Status.NOT_MODIFIED)
-                    .type("image/png")
-                    .header("E-Tag", eTag)
-                    .lastModified(lastModified)
-                    .build();
+        Response.ResponseBuilder preconditionBuilder = request.evaluatePreconditions(lastModified, entityTag);
+        if (preconditionBuilder != null) {
+            return preconditionBuilder.cacheControl(cc).tag(entityTag).lastModified(lastModified).build();
         }
 
         try {
-            CacheControl cc = new CacheControl();
-            cc.setMaxAge(Math.max(0, session.getProvider(ConfigService.class).getMaxAge()));
-            cc.setPrivate(true);
-
             return Response
                     .status(Response.Status.OK)
                     .cacheControl(cc)
                     .lastModified(lastModified)
-                    .header("E-Tag", eTag)
+                    .tag(entityTag)
                     .type("image/png")
                     .entity(staticFile)
                     .build();

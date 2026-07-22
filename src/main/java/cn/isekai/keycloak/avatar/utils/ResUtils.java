@@ -13,16 +13,17 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class ResUtils {
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
     public static Response responseJson(Map<String, Object> entity) {
         return responseJson(Response.Status.OK, entity);
     }
 
     public static Response responseJson(Response.Status status, Map<String, Object> entity) {
-        ObjectMapper mapper = new ObjectMapper();
         CacheControl cacheControl = new CacheControl();
         cacheControl.setNoCache(true);
         try {
-            String jsonStr = mapper.writeValueAsString(entity);
+            String jsonStr = OBJECT_MAPPER.writeValueAsString(entity);
             return Response.status(status).entity(jsonStr).cacheControl(cacheControl).type(MediaType.APPLICATION_JSON).build();
         } catch (JsonProcessingException e) {
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
@@ -98,7 +99,13 @@ public class ResUtils {
     }
 
     public static Response responseRedirectTo(String url) {
-        return Response.status(Response.Status.TEMPORARY_REDIRECT).header("Location", url).build();
+        return Response.status(Response.Status.FOUND).header("Location", url).build();
+    }
+
+    public static Response responseRedirectTo(String url, int maxAge) {
+        CacheControl cacheControl = new CacheControl();
+        cacheControl.setMaxAge(Math.max(0, maxAge));
+        return Response.status(Response.Status.FOUND).header("Location", url).cacheControl(cacheControl).build();
     }
 
     public static String bin2hex(byte[] input) {
