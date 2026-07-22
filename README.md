@@ -9,9 +9,9 @@ Keycloak，可通过 REST API 和 Token Claim 使用头像信息。
 ## 运行环境
 
 - Java 21
-- Keycloak 26.x（当前基于 26.6.4 构建）
+- Keycloak 26.x（当前基于 26.7.0 构建）
 
-> `org.keycloak.*` 依赖均为 `provided` scope，由宿主 Keycloak 运行时提供。请确保部署的 Keycloak 版本不低于构建所用版本（当前 26.6.4）。
+> `org.keycloak.*` 依赖均为 `provided` scope，由宿主 Keycloak 运行时提供。请确保部署的 Keycloak 版本不低于构建所用版本（当前 26.7.0）。
 
 ## 功能特性
 
