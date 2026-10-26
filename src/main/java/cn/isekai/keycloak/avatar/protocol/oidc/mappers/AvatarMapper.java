@@ -1,10 +1,16 @@
 package cn.isekai.keycloak.avatar.protocol.oidc.mappers;
 
-import cn.isekai.keycloak.avatar.jpa.UserAvatarEntity;
+import cn.isekai.keycloak.avatar.service.AvatarService;
 import cn.isekai.keycloak.avatar.spi.ConfigService;
-import cn.isekai.keycloak.avatar.storage.AvatarStorageProvider;
-import org.keycloak.models.*;
-import org.keycloak.protocol.oidc.mappers.*;
+import org.keycloak.models.ClientSessionContext;
+import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.ProtocolMapperModel;
+import org.keycloak.models.UserSessionModel;
+import org.keycloak.protocol.oidc.mappers.AbstractOIDCProtocolMapper;
+import org.keycloak.protocol.oidc.mappers.OIDCAccessTokenMapper;
+import org.keycloak.protocol.oidc.mappers.OIDCAttributeMapperHelper;
+import org.keycloak.protocol.oidc.mappers.OIDCIDTokenMapper;
+import org.keycloak.protocol.oidc.mappers.UserInfoTokenMapper;
 import org.keycloak.provider.ProviderConfigProperty;
 import org.keycloak.representations.IDToken;
 
@@ -13,28 +19,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * OpenID Connect Avatar Mapper
- * <p>
- * 将用户头像信息映射到 OpenID Connect token 中的 picture 和 picture_set claim。
- * <p>
- * 功能特性：
- * - 支持多种尺寸的头像输出 (xs: 32px, sm: 48px, md: 64px, lg: 128px, xl: 256px, xxl: 512px)
- * - 自动回退到默认头像机制
- * - 用户设置头像时返回 picture 和 picture_set
- * - 用户未设置头像时仅返回 picture (指向默认头像)
- *
- * @author Dracowyn
- */
+/** Resolves committed metadata only; token issuance never probes image storage. */
 public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAccessTokenMapper, OIDCIDTokenMapper, UserInfoTokenMapper {
-
+    public static final String PROVIDER_ID = "oidc-avatar-mapper";
     private static final List<ProviderConfigProperty> CONFIG_PROPERTIES = new ArrayList<>();
 
     static {
         OIDCAttributeMapperHelper.addIncludeInTokensConfig(CONFIG_PROPERTIES, AvatarMapper.class);
     }
-
-    public static final String PROVIDER_ID = "oidc-avatar-mapper";
 
     @Override
     public List<ProviderConfigProperty> getConfigProperties() {
@@ -58,141 +50,23 @@ public class AvatarMapper extends AbstractOIDCProtocolMapper implements OIDCAcce
 
     @Override
     public String getHelpText() {
-        return "Maps the user's avatar to the OpenID Connect 'picture' and 'picture_set' claims with multiple size support.";
+        return "Maps committed avatar metadata to picture and picture_set without accessing image storage.";
     }
 
-    /**
-     * 设置头像相关的声明到 ID Token 中
-     * <p>
-     * 处理逻辑：
-     * 1. 检查用户属性中的 avatarId 或 avatar 字段
-     * 2. 如果用户有设置头像，返回 picture 和 picture_set（包含多尺寸）
-     * 3. 如果用户未设置头像，仅返回默认头像的 picture
-     *
-     * @param token            ID Token 实例
-     * @param mappingModel     映射模型配置
-     * @param userSession      用户会话
-     * @param keycloakSession  Keycloak 会话
-     * @param clientSessionCtx 客户端会话上下文
-     */
     @Override
     protected void setClaim(IDToken token, ProtocolMapperModel mappingModel, UserSessionModel userSession,
-                            KeycloakSession keycloakSession, ClientSessionContext clientSessionCtx) {
-        UserModel user = userSession.getUser();
-        ConfigService configService = keycloakSession.getProvider(ConfigService.class);
-        String realmName = keycloakSession.getContext().getRealm().getName();
-
-        String userAvatarId = getUserAvatarId(user);
-
-        if (userAvatarId != null) {
-            processUserAvatarClaims(token, user, userAvatarId, configService, keycloakSession, realmName);
-        } else {
-            setDefaultAvatarClaim(keycloakSession, token, realmName);
+                            KeycloakSession session, ClientSessionContext clientSessionCtx) {
+        ConfigService config = session.getProvider(ConfigService.class);
+        AvatarService service = new AvatarService(session, config);
+        AvatarService.Avatar avatar = service.resolve(userSession.getUser());
+        String picture = service.url(avatar, config.getDefaultSize());
+        if (picture != null) {
+            token.getOtherClaims().put("picture", picture);
         }
-    }
-
-    /**
-     * 获取用户头像标识符
-     *
-     * @param user 用户模型
-     * @return 头像标识符，如果用户未设置头像则返回 null
-     */
-    private String getUserAvatarId(UserModel user) {
-        String avatarId = user.getFirstAttribute("avatarId");
-        if (avatarId != null && !avatarId.trim().isEmpty()) {
-            return avatarId.trim();
-        }
-        return null;
-    }
-
-    /**
-     * 处理用户自定义头像的声明设置
-     * <p>
-     * 根据用户的头像标识符生成多尺寸头像URL集合，包括主头像和头像集合。
-     *
-     * @param token           ID Token 实例
-     * @param user            用户模型
-     * @param avatarId        头像标识符
-     * @param configService   配置服务
-     * @param keycloakSession Keycloak 会话
-     * @param realmName       域名
-     */
-    private void processUserAvatarClaims(IDToken token, UserModel user, String avatarId,
-                                         ConfigService configService, KeycloakSession keycloakSession, String realmName) {
-        UserAvatarEntity userAvatarEntity = UserAvatarEntity.findByUserId(keycloakSession, user.getId());
-
-        if (userAvatarEntity != null && userAvatarEntity.getStorage() != null && !userAvatarEntity.getStorage().isEmpty()) {
-            AvatarStorageProvider storageProvider = keycloakSession.getProvider(AvatarStorageProvider.class, userAvatarEntity.getStorage());
-
-            if (storageProvider != null) {
-                generateAvatarClaims(token, storageProvider, user.getId(), avatarId, configService, keycloakSession, realmName);
-                return;
-            }
-
-            String fallbackUrl = userAvatarEntity.getFallbackURL();
-            if (fallbackUrl != null && !fallbackUrl.isEmpty()) {
-                token.getOtherClaims().put("picture", fallbackUrl);
-                return;
-            }
-        }
-
-        setDefaultAvatarClaim(keycloakSession, token, realmName);
-    }
-
-    /**
-     * 生成头像相关的声明信息
-     *
-     * @param token           ID Token 实例
-     * @param storageProvider 存储提供者
-     * @param userId          用户标识符
-     * @param avatarId        头像标识符
-     * @param configService   配置服务
-     * @param keycloakSession Keycloak 会话
-     * @param realmName       域名
-     */
-    private void generateAvatarClaims(IDToken token, AvatarStorageProvider storageProvider, String userId,
-                                      String avatarId, ConfigService configService, KeycloakSession keycloakSession, String realmName) {
-        String mainAvatarPath = storageProvider.getAvatarURL(realmName, userId, avatarId, configService.getDefaultSize(), false);
-        String mainAvatarUrl = configService.toExternalUrl(keycloakSession, mainAvatarPath);
-        if (mainAvatarUrl == null) {
-            setDefaultAvatarClaim(keycloakSession, token, realmName);
-            return;
-        }
-        token.getOtherClaims().put("picture", mainAvatarUrl);
-
-        Map<String, String> pictureSet = new HashMap<>();
-        for (Map.Entry<String, Integer> sizeEntry : ConfigService.sizeList.entrySet()) {
-            String sizeName = sizeEntry.getKey();
-            Integer sizePixels = sizeEntry.getValue();
-            String sizeAvatarPath = storageProvider.getAvatarURL(realmName, userId, avatarId, sizeName, false);
-            String sizeAvatarUrl = configService.toExternalUrl(keycloakSession, sizeAvatarPath);
-            if (sizeAvatarUrl != null) {
-                String sizeLabel = String.format("%dpx", sizePixels);
-                pictureSet.put(sizeLabel, sizeAvatarUrl);
-            }
-        }
-        if (!pictureSet.isEmpty()) {
-            token.getOtherClaims().put("picture_set", pictureSet);
-        }
-    }
-
-    /**
-     * 设置默认头像声明到 token 中
-     * <p>
-     * @param keycloakSession Keycloak 会话
-     * @param token           ID Token 实例
-     * @param realmName       域名
-     */
-    private void setDefaultAvatarClaim(KeycloakSession keycloakSession, IDToken token, String realmName) {
-        ConfigService configService = keycloakSession.getProvider(ConfigService.class);
-        AvatarStorageProvider storageProvider = configService.getStorageService(keycloakSession);
-
-        if (storageProvider != null) {
-            String defaultAvatarPath = storageProvider.getAvatarURL(realmName, "", "", configService.getDefaultSize(), true);
-            String defaultAvatarUrl = configService.toExternalUrl(keycloakSession, defaultAvatarPath);
-            if (defaultAvatarUrl != null) {
-                token.getOtherClaims().put("picture", defaultAvatarUrl);
-            }
+        if (avatar != null && avatar.storage() != null) {
+            Map<String, String> sizes = new HashMap<>();
+            ConfigService.sizeList.forEach((name, pixels) -> sizes.put(pixels + "px", service.url(avatar, name)));
+            token.getOtherClaims().put("picture_set", sizes);
         }
     }
 }

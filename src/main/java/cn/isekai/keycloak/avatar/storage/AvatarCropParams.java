@@ -27,6 +27,18 @@ public class AvatarCropParams {
         }
     }
 
+    public int getX() {
+        return x;
+    }
+
+    public int getY() {
+        return y;
+    }
+
+    public int getSize() {
+        return size;
+    }
+
     private void parseCsv(String paramStr) {
         String[] paramStrList = paramStr.split(",");
         if (paramStrList.length < 3) {

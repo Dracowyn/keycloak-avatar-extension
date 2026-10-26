@@ -1,12 +1,7 @@
 package cn.isekai.keycloak.avatar.utils;
 
-import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 
 /**
  * @author dracowyn
@@ -34,20 +29,7 @@ public class ImageUtils {
             return sourceImage;
         }
 
-        // 使用 getSubimage 进行裁剪
-        BufferedImage croppedImage = sourceImage.getSubimage(actualX, actualY, actualSize, actualSize);
-
-        // 创建新的 BufferedImage 以确保数据完整性
-        BufferedImage result = new BufferedImage(actualSize, actualSize, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g2d = result.createGraphics();
-
-        // 设置高质量渲染提示（虽然是1:1复制，但保持一致性）
-        setHighQualityRenderingHints(g2d);
-
-        g2d.drawImage(croppedImage, 0, 0, null);
-        g2d.dispose();
-
-        return result;
+        return sourceImage.getSubimage(actualX, actualY, actualSize, actualSize);
     }
 
     /**
@@ -146,41 +128,4 @@ public class ImageUtils {
         g2d.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
     }
 
-    /**
-     * 将 BufferedImage 转换为 InputStream
-     *
-     * @param image  图片对象
-     * @param format 输出格式（如 "PNG", "JPEG"）
-     * @return InputStream 流
-     * @throws IOException IO 异常
-     */
-    public static InputStream bufferedImageToInputStream(BufferedImage image, String format) throws IOException {
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-
-        // 对于 PNG 格式，确保使用无损压缩
-        if ("PNG".equalsIgnoreCase(format)) {
-            // PNG 是无损格式，直接写入即可
-            ImageIO.write(image, "PNG", baos);
-        } else if ("JPEG".equalsIgnoreCase(format) || "JPG".equalsIgnoreCase(format)) {
-            // 对于 JPEG，可以设置质量参数（这里暂时使用默认设置）
-            // 如果需要高质量 JPEG，可以使用 ImageWriter 设置压缩质量
-            ImageIO.write(image, "JPEG", baos);
-        } else {
-            // 默认使用 PNG 格式
-            ImageIO.write(image, "PNG", baos);
-        }
-
-        return new ByteArrayInputStream(baos.toByteArray());
-    }
-
-    /**
-     * 从 InputStream 读取图片
-     *
-     * @param inputStream 输入流
-     * @return BufferedImage 图片对象
-     * @throws IOException IO 异常
-     */
-    public static BufferedImage inputStreamToBufferedImage(InputStream inputStream) throws IOException {
-        return ImageIO.read(inputStream);
-    }
 }

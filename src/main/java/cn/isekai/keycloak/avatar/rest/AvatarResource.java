@@ -1,10 +1,8 @@
 package cn.isekai.keycloak.avatar.rest;
 
-import cn.isekai.keycloak.avatar.jpa.UserAvatarEntity;
+import cn.isekai.keycloak.avatar.service.AvatarService;
 import cn.isekai.keycloak.avatar.spi.ConfigService;
 import cn.isekai.keycloak.avatar.storage.AvatarCropParams;
-import cn.isekai.keycloak.avatar.storage.AvatarStorageProvider;
-import cn.isekai.keycloak.avatar.utils.ResUtils;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.*;
 import org.jboss.logging.Logger;
@@ -15,575 +13,225 @@ import org.keycloak.models.UserModel;
 import org.keycloak.services.managers.AppAuthManager;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.resources.admin.AdminAuth;
-import org.keycloak.services.resources.admin.fgap.AdminPermissionEvaluator;
 import org.keycloak.services.resources.admin.fgap.AdminPermissions;
 
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.LocalDateTime;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.Date;
 import java.util.HashMap;
-import java.util.Iterator;
+import java.util.HexFormat;
 import java.util.Map;
-import java.util.Objects;
 import java.util.regex.Pattern;
 
 import static cn.isekai.keycloak.avatar.utils.ResUtils.*;
 
-
 public class AvatarResource {
     private static final Logger logger = Logger.getLogger(AvatarResource.class);
-
-    protected static final String AVATAR_IMAGE_PARAMETER = "image";
-    protected static final String AVATAR_CROP_PARAMETER = "crop";
-
-    private static final int MAX_IMAGE_DIMENSION = 8192;
-
     private static final Pattern AVATAR_ID_PATTERN = Pattern.compile("^[0-9a-fA-F-]+$");
-
     private static final AppAuthManager APP_AUTH_MANAGER = new AppAuthManager();
-    private AdminPermissionEvaluator realmAuth;
-
     protected KeycloakSession session;
     private ConfigService config;
+    private AvatarService avatars;
 
-    /**
-     * to fix "Unsatisfied dependency" problem on quarkus
-     */
-    public AvatarResource() {
-
-    }
+    /** Required by RESTEasy/Quarkus resource discovery. */
+    public AvatarResource() { }
 
     public AvatarResource(KeycloakSession session, ConfigService config) {
         this.session = session;
         this.config = config;
-    }
-
-    public AvatarStorageProvider getAvatarStorageProvider() {
-        return this.config.getStorageService(this.session);
-    }
-
-    public String generateAvatarId(String realmId, String userId) {
-        String hash = ResUtils.md5(realmId + userId);
-        if (hash == null) {
-            return userId;
-        } else {
-            return String.format("%s-%s-%s-%s",
-                    hash.substring(0, 8), hash.substring(8, 16), hash.substring(16, 24), hash.substring(24, 32));
-        }
+        this.avatars = new AvatarService(session, config);
     }
 
     private static AuthenticationManager.AuthResult checkUserAuthentication(KeycloakSession session) {
         RealmModel realm = session.getContext().getRealm();
-        AuthenticationManager.AuthResult authResult = APP_AUTH_MANAGER.authenticateIdentityCookie(session, realm);
-        if (authResult == null) {
-            authResult = new AppAuthManager.BearerTokenAuthenticator(session).authenticate();
-        }
-        return authResult;
+        AuthenticationManager.AuthResult auth = APP_AUTH_MANAGER.authenticateIdentityCookie(session, realm);
+        return auth == null ? checkBearerAuthentication(session) : auth;
     }
 
-    /**
-     * Bearer-token-only authentication for write endpoints (upload/delete).
-     * Deliberately does NOT fall back to the identity cookie, since cookies are
-     * sent automatically by browsers and are therefore vulnerable to CSRF on
-     * state-changing requests.
-     */
+    /** Writes never use ambient cookies: accepting them would expose these endpoints to CSRF. */
     private static AuthenticationManager.AuthResult checkBearerAuthentication(KeycloakSession session) {
         return new AppAuthManager.BearerTokenAuthenticator(session).authenticate();
     }
 
-    private static AdminAuth checkAdminAuthentication(KeycloakSession session) {
-        AuthenticationManager.AuthResult authResult = checkBearerAuthentication(session);
-        if (authResult != null) {
-            return new AdminAuth(session.getContext().getRealm(), authResult.token(), authResult.user(),
-                    session.getContext().getClient());
-        } else {
-            return null;
+    private boolean canManageUsers() {
+        AuthenticationManager.AuthResult result = checkBearerAuthentication(session);
+        if (result == null) {
+            return false;
         }
+        AdminAuth auth = new AdminAuth(session.getContext().getRealm(), result.token(), result.user(),
+                session.getContext().getClient());
+        return AdminPermissions.evaluator(session, auth.getRealm(), auth).users().canManage();
     }
 
-    /**
-     * Validates an avatarId path parameter before it is used to build a filesystem
-     * path. Deliberately not the strict 8-8-8-8 segmented format so historical data
-     * (e.g. avatarId falling back to a raw userId) keeps working.
-     */
     static boolean isValidAvatarId(String avatarId) {
-        if (avatarId == null || avatarId.isEmpty() || avatarId.length() > 64) {
-            return false;
-        }
-        return AVATAR_ID_PATTERN.matcher(avatarId).matches();
-    }
-
-    private static ByteArrayInputStream convertImage(InputStream inputStream) {
-        try {
-            byte[] imageBytes = inputStream.readAllBytes();
-
-            boolean dimensionsOk = false;
-            try (ImageInputStream iis = ImageIO.createImageInputStream(new ByteArrayInputStream(imageBytes))) {
-                if (iis != null) {
-                    Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
-                    if (readers.hasNext()) {
-                        ImageReader reader = readers.next();
-                        try {
-                            reader.setInput(iis, true, true);
-                            int width = reader.getWidth(0);
-                            int height = reader.getHeight(0);
-                            dimensionsOk = width <= MAX_IMAGE_DIMENSION && height <= MAX_IMAGE_DIMENSION;
-                        } finally {
-                            reader.dispose();
-                        }
-                    }
-                }
-            }
-
-            if (!dimensionsOk) {
-                throw new BadRequestException("Uploaded file is not a supported image or exceeds the maximum allowed dimensions");
-            }
-
-            BufferedImage bufferedImage = ImageIO.read(new ByteArrayInputStream(imageBytes));
-            if (bufferedImage == null) {
-                throw new BadRequestException("Uploaded file is not a supported image");
-            }
-            ByteArrayOutputStream byteArrayOut = new ByteArrayOutputStream();
-            ImageIO.write(bufferedImage, "png", byteArrayOut);
-            return new ByteArrayInputStream(byteArrayOut.toByteArray());
-        } catch (BadRequestException e) {
-            throw e;
-        } catch (IOException e) {
-            throw new InternalServerErrorException(e);
-        }
-    }
-
-    private int getMaxAge() {
-        return Math.max(0, config.getMaxAge());
-    }
-
-    private static String normalizeETag(String raw) {
-        String value = raw.trim();
-        if (value.startsWith("W/")) {
-            value = value.substring(2);
-        }
-        if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
-            value = value.substring(1, value.length() - 1);
-        }
-        return value;
-    }
-
-    private static boolean matchesIfNoneMatch(String ifNoneMatchHeader, String eTag) {
-        if (ifNoneMatchHeader == null || ifNoneMatchHeader.isBlank()) {
-            return false;
-        }
-        if ("*".equals(ifNoneMatchHeader.trim())) {
-            return true;
-        }
-        for (String candidate : ifNoneMatchHeader.split(",")) {
-            if (normalizeETag(candidate).equals(eTag)) {
-                return true;
-            }
-        }
-        return false;
+        return avatarId != null && !avatarId.isEmpty() && avatarId.length() <= 64
+                && AVATAR_ID_PATTERN.matcher(avatarId).matches();
     }
 
     public Response getUserAvatar(UserModel user, String size, boolean isJson) {
-        if (size == null) {
-            size = config.getDefaultSize();
-        }
         if (user == null) {
             return responseNotFound(isJson);
         }
-
-        if (!ConfigService.sizeList.containsKey(size)) {
-            size = config.getDefaultSize();
+        size = config.normalizeSize(size);
+        AvatarService.Avatar avatar = avatars.resolve(user);
+        if (avatar == null) {
+            return getDefaultAvatar(size, isJson ? "json" : "raw");
         }
-
-        String realmId = session.getContext().getRealm().getId();
-        String realmName = session.getContext().getRealm().getName();
-        UserAvatarEntity userAvatar = UserAvatarEntity.findByUserId(session, user.getId());
-        String avatarId;
-        AvatarStorageProvider storageProvider = getAvatarStorageProvider();
-        if (userAvatar != null) {
-            avatarId = userAvatar.getAvatarId();
-            boolean tryFallback = false;
-            if (userAvatar.getStorage() == null || userAvatar.getStorage().isBlank()) {
-                tryFallback = true;
-            } else if (!Objects.equals(userAvatar.getStorage(), config.getStorageServiceName())) {
-                storageProvider = session.getProvider(AvatarStorageProvider.class, userAvatar.getStorage());
-
-                if (storageProvider == null) {
-                    tryFallback = true;
-                }
-            }
-
-            if (tryFallback) {
-                if (userAvatar.getFallbackURL() == null || userAvatar.getFallbackURL().isBlank()) {
-                    logger.error("Cannot find storage provider: " + userAvatar.getStorage());
-                    return responseInternalServerError(isJson);
-                }
-
-                return responseRedirectTo(userAvatar.getFallbackURL(), getMaxAge());
-            }
-        } else {
-            avatarId = generateAvatarId(realmId, user.getId());
-        }
-
-        if (storageProvider == null) {
-            logger.error("Cannot find storage provider: " + config.getStorageServiceName());
-            return responseInternalServerError(isJson);
-        }
-
+        String url = avatars.url(avatar, size);
         if (isJson) {
-            String avatarUrl = config.toExternalUrl(session, storageProvider
-                    .getAvatarURL(realmName, user.getId(), avatarId, size, false));
-            String avatarTpl = config.toExternalUrl(session, storageProvider.getAvatarURLTemplate(realmName, user.getId(), avatarId));
-
-            if (avatarUrl != null) {
-                Map<String, Object> res = new HashMap<>();
-                res.put("status", 1);
-                res.put("avatar", avatarUrl);
-                res.put("avatar_tpl", avatarTpl);
-                res.put("provided_size", ConfigService.sizeList);
-
-                return responseJson(res);
+            if (url == null) {
+                return responseNotFound(true);
             }
-        } else {
-            if (config.isAlwaysRedirect()) {
-                String avatarUrl = config.toExternalUrl(session, storageProvider
-                        .getAvatarURL(realmName, user.getId(), avatarId, size, true));
-                if (avatarUrl == null && config.getDefaultAvatar() != null) {
-                    return responseRedirectTo(config.getDefaultAvatar(), getMaxAge());
-                }
-                if (avatarUrl != null) {
-                    return responseRedirectTo(avatarUrl, getMaxAge());
-                }
-            } else {
-                try {
-                    CacheControl cacheControl = new CacheControl();
-                    cacheControl.setMaxAge(getMaxAge());
-
-                    String storedETag = (userAvatar != null) ? userAvatar.getETag() : null;
-                    if (storedETag != null && !storedETag.isBlank()) {
-                        String ifNoneMatch = session.getContext().getRequestHeaders().getHeaderString("If-None-Match");
-                        if (matchesIfNoneMatch(ifNoneMatch, storedETag)) {
-                            return Response.notModified(new EntityTag(storedETag)).cacheControl(cacheControl).build();
-                        }
-                    }
-
-                    InputStream stream = storageProvider
-                            .loadAvatarImage(realmName, user.getId(), avatarId, size, true);
-                    if (stream != null) {
-                        Response.ResponseBuilder builder = Response.ok(stream).type("image/png").cacheControl(cacheControl);
-                        if (storedETag != null && !storedETag.isBlank()) {
-                            builder.tag(new EntityTag(storedETag));
-                        }
-                        return builder.build();
-                    } else {
-                        return responseNotFound(false);
-                    }
-                } catch (Exception e) {
-                    logger.error("Get avatar error", e);
-                }
+            Map<String, Object> result = new HashMap<>();
+            result.put("status", 1);
+            result.put("avatar", url);
+            String template = avatars.template(avatar);
+            if (template != null) {
+                result.put("avatar_tpl", template);
+                result.put("provided_size", ConfigService.sizeList);
             }
+            return responseJson(result);
         }
-        return responseNotFound(isJson);
+        if (config.isAlwaysRedirect() || avatar.storage() == null) {
+            return url == null ? responseNotFound(false) : responseRedirectTo(url, maxAge());
+        }
+        return serveAvatar(avatar, size, false);
     }
 
     public Response uploadUserAvatar(UserModel user) {
         if (user == null) {
-            return Response.status(404).build();
+            return responseNotFound(true);
         }
-        MultivaluedMap<String, FormPartValue> input = session.getContext().getHttpRequest().getMultiPartFormParameters();
-        if (input == null || !input.containsKey(AVATAR_IMAGE_PARAMETER)) {
-            return responseBadRequest(true);
-        }
-
-        String realmId = session.getContext().getRealm().getId();
-        String realmName = session.getContext().getRealm().getName();
-        String userId = user.getId();
-
-        String avatarId = generateAvatarId(realmId, userId);
         try {
-            AvatarCropParams cropParams = null;
-            if (input.containsKey(AVATAR_CROP_PARAMETER)) {
-                String cropParamStr = input.getFirst(AVATAR_CROP_PARAMETER).asString();
-                cropParams = new AvatarCropParams(cropParamStr);
+            MultivaluedMap<String, FormPartValue> form = session.getContext().getHttpRequest().getMultiPartFormParameters();
+            FormPartValue image = form == null ? null : form.getFirst("image");
+            if (image == null) {
+                return responseBadRequest(true);
             }
-            ByteArrayInputStream byteArrayIn;
-            try (InputStream imageInputStream = input.getFirst(AVATAR_IMAGE_PARAMETER).asInputStream()) {
-                byteArrayIn = convertImage(imageInputStream);
+            FormPartValue crop = form.getFirst("crop");
+            AvatarCropParams cropParams = crop == null ? null : new AvatarCropParams(crop.asString());
+            try (InputStream input = image.asInputStream()) {
+                AvatarService.Avatar avatar = avatars.upload(user, input, cropParams);
+                return responseJson(Map.of("status", 1, "avatar", avatars.url(avatar, config.getDefaultSize()),
+                        "avatarId", avatar.location().avatarId()));
             }
-            AvatarStorageProvider storageProvider = getAvatarStorageProvider();
-            if (storageProvider == null) {
-                logger.error("Cannot save avatar because no storage provider is configured");
-                return responseInternalServerError(true);
-            }
-
-            boolean saved = storageProvider.saveOriginalAvatarImage(realmName, user.getId(), avatarId, byteArrayIn, cropParams,
-                    ConfigService.sizeList);
-            if (!saved) {
-                logger.error("Storage provider failed to save avatar for user " + userId);
-                storageProvider.removeAvatar(realmName, userId, avatarId, ConfigService.sizeList.keySet());
-                return responseInternalServerError(true);
-            }
-
-            // save avatar info to database
-            String avatarUrl = config.toExternalUrl(session, storageProvider.getAvatarURL(realmName, user.getId(), avatarId, config.getDefaultSize(), false));
-            if (avatarUrl == null) {
-                logger.error("Storage provider returned null avatar URL after saving avatar for user " + userId);
-                storageProvider.removeAvatar(realmName, userId, avatarId, ConfigService.sizeList.keySet());
-                return responseInternalServerError(true);
-            }
-            LocalDateTime modifiedTime = LocalDateTime.now();
-            String eTag = ResUtils.md5(String.valueOf(modifiedTime));
-
-            UserAvatarEntity userAvatar = new UserAvatarEntity();
-            userAvatar.setUserId(userId);
-            userAvatar.setAvatarId(avatarId);
-            userAvatar.setUpdateAt(modifiedTime);
-            userAvatar.setStorage(config.getStorageServiceName());
-            userAvatar.setETag(eTag);
-            userAvatar.setFallbackURL(avatarUrl);
-            UserAvatarEntity.save(session, userAvatar);
-
-            user.setSingleAttribute("avatarId", avatarId);
-            if (avatarUrl.length() > 255) { // user attributes can only accept 255 chars
-                user.setSingleAttribute("avatar", "provided");
-            } else {
-                user.setSingleAttribute("avatar", avatarUrl);
-            }
-
-            Map<String, Object> res = new HashMap<>();
-            res.put("status", 1);
-            res.put("avatar", avatarUrl);
-            res.put("avatarId", avatarId);
-            return responseJson(res);
-        } catch (IllegalArgumentException | BadRequestException ex) {
-            logger.warn("Invalid avatar upload request", ex);
+        } catch (IllegalArgumentException ex) {
             return responseBadRequest(true);
+        } catch (WebApplicationException ex) {
+            return responseError(ex.getResponse().getStatus(), "avatarUploadRejected");
         } catch (Exception ex) {
+            if (session.getTransactionManager().isActive()) {
+                session.getTransactionManager().setRollbackOnly();
+            }
             logger.error("Cannot save avatar", ex);
             return responseInternalServerError(true);
         }
     }
 
-    /**
-     * Get user avatar by username.
-     *
-     * @param userName the username of the user whose avatar is being requested
-     * @param size     the size of the avatar, can be "sm", "md", "lg", "xl", or "xxl"
-     * @param format   the format of the response, can be "json" or null
-     * @return Response containing the user avatar image or an error message
-     */
     @GET
     @Path("/by-username/{username}")
     public Response getUserAvatarByUserName(@PathParam("username") String userName,
-                                            @QueryParam("size") String size,
-                                            @QueryParam("format") String format) {
-        UserModel user = session.users().getUserByUsername(session.getContext().getRealm(), userName);
-        boolean isJson = "json".equals(format);
-        if (isJson && user == null) {
-            return responseNotFound(true);
-        }
-        return getUserAvatar(user, size, isJson);
+                                            @QueryParam("size") String size, @QueryParam("format") String format) {
+        return getUserAvatar(session.users().getUserByUsername(session.getContext().getRealm(), userName),
+                size, "json".equals(format));
     }
 
-    /**
-     * Upload user avatar by username.
-     * This method allows users to upload an avatar image for a user identified by their username.
-     *
-     * @param userName the username of the user whose avatar is being uploaded
-     * @return Response containing the status of the upload operation
-     */
     @POST
     @Path("/by-username/{username}")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
     public Response uploadUserAvatarByUserName(@PathParam("username") String userName) {
-        AdminAuth auth = checkAdminAuthentication(session);
-        if (auth == null) {
+        if (!canManageUsers()) {
             return responseNotAuthorized(true);
         }
-
-        realmAuth = AdminPermissions.evaluator(session, auth.getRealm(), auth);
-        if (cannotManageUsers(realmAuth)) {
-            return responseNotAuthorized(true);
-        }
-
-        UserModel user = session.users().getUserByUsername(session.getContext().getRealm(), userName);
-        if (user == null) {
-            return responseNotFound(true);
-        }
-        return uploadUserAvatar(user);
+        return uploadUserAvatar(session.users().getUserByUsername(session.getContext().getRealm(), userName));
     }
 
-    /**
-     * Get user avatar by avatar ID.
-     *
-     * @param avatarId avatar ID
-     * @param size     size of the avatar, can be "sm", "md", "lg", "xl", or "xxl"
-     * @return Response containing the user avatar image or an error message
-     */
     @GET
     @Path("/{avatar_id}/avatar-{size}.png")
-    public Response getAvatarByAvatarId(@PathParam("avatar_id") String avatarId,
-                                        @PathParam("size") String size) {
-        if (!isValidAvatarId(avatarId)) {
+    public Response getAvatarByAvatarId(@PathParam("avatar_id") String avatarId, @PathParam("size") String size) {
+        if (!isValidAvatarId(avatarId) || !ConfigService.sizeList.containsKey(size)) {
             return responseNotFound(false);
         }
-        if (!ConfigService.sizeList.containsKey(size)) {
+        AvatarService.Avatar avatar = avatars.resolve(avatarId);
+        // Never expose uncommitted, replaced, orphaned, or deleted-user generations by filename alone.
+        if (avatar == null) {
             return responseNotFound(false);
         }
-
-        String realmName = this.session.getContext().getRealm().getName();
-        CacheControl cacheControl = new CacheControl();
-        cacheControl.setMaxAge(getMaxAge());
-        try {
-            AvatarStorageProvider storageProvider = getAvatarStorageProvider();
-            if (storageProvider == null) {
-                logger.error("Cannot find storage provider: " + config.getStorageServiceName());
-                return responseInternalServerError(false);
-            }
-
-            InputStream stream = storageProvider
-                    .loadAvatarImage(realmName, "Not used", avatarId, size, true);
-            if (stream != null) {
-                return Response.ok(stream).type("image/png").cacheControl(cacheControl).build();
-            } else {
-                return responseNotFound(false);
-            }
-        } catch (Exception e) {
-            logger.error("Get avatar error", e);
+        if (avatar.storage() == null) {
+            // Stored fallback URLs may point to this exact canonical endpoint.
+            // Metadata reads can advertise a fallback; the content endpoint cannot redirect to itself.
+            return responseError(503, "avatarStorageUnavailable");
         }
-        return responseInternalServerError(false);
+        // Direct content must not redirect to itself when alwaysRedirect is enabled.
+        return serveAvatar(avatar, size, true);
     }
 
-    /**
-     * Get user avatar by user ID.
-     *
-     * @param userId user ID
-     * @param size   size of the avatar, can be null
-     * @param format format of the response, can be "json" or null
-     * @return Response containing the user avatar or an error message
-     */
     @GET
     @Path("/by-userid/{user_id}")
     public Response getUserAvatarById(@PathParam("user_id") String userId,
-                                      @QueryParam("size") String size,
-                                      @QueryParam("format") String format) {
-        boolean isJson = "json".equals(format);
-        UserModel user = session.users().getUserById(session.getContext().getRealm(), userId);
-        if (isJson && user == null) {
-            return responseNotFound(true);
-        }
-        return getUserAvatar(user, size, isJson);
+                                      @QueryParam("size") String size, @QueryParam("format") String format) {
+        return getUserAvatar(session.users().getUserById(session.getContext().getRealm(), userId), size,
+                "json".equals(format));
     }
 
-    /**
-     * Upload user avatar by user ID.
-     *
-     * @param userId user ID
-     * @return Response containing the status of the upload operation
-     */
     @POST
     @Path("/by-userid/{user_id}")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
     public Response uploadUserAvatarById(@PathParam("user_id") String userId) {
-        AdminAuth auth = checkAdminAuthentication(session);
-        if (auth == null) {
+        if (!canManageUsers()) {
             return responseNotAuthorized(true);
         }
-
-        realmAuth = AdminPermissions.evaluator(session, auth.getRealm(), auth);
-        if (cannotManageUsers(realmAuth)) {
-            return responseNotAuthorized(true);
-        }
-
-        UserModel user = session.users().getUserById(session.getContext().getRealm(), userId);
-        if (user == null) {
-            return responseNotFound(true);
-        }
-        return uploadUserAvatar(user);
+        return uploadUserAvatar(session.users().getUserById(session.getContext().getRealm(), userId));
     }
 
     @DELETE
     @Path("/by-userid/{user_id}")
     public Response deleteUserAvatar(@PathParam("user_id") String userId) {
-        AdminAuth auth = checkAdminAuthentication(session);
-        if (auth == null) {
+        if (!canManageUsers()) {
             return responseNotAuthorized(true);
         }
-
-        realmAuth = AdminPermissions.evaluator(session, auth.getRealm(), auth);
-        if (cannotManageUsers(realmAuth)) {
-            return responseNotAuthorized(true);
-        }
-
         UserModel user = session.users().getUserById(session.getContext().getRealm(), userId);
         if (user == null) {
             return responseNotFound(true);
         }
-
-        CacheControl cacheControl = new CacheControl();
-        cacheControl.setNoCache(true);
-
-        String realmId = session.getContext().getRealm().getId();
-        String realmName = session.getContext().getRealm().getName();
-        UserAvatarEntity userAvatar = UserAvatarEntity.findByUserId(session, userId);
-        String avatarId;
-        AvatarStorageProvider storageProvider = getAvatarStorageProvider();
-        if (userAvatar != null) {
-            avatarId = userAvatar.getAvatarId();
-            if (userAvatar.getStorage() != null && !userAvatar.getStorage().isBlank() &&
-                    !Objects.equals(userAvatar.getStorage(), config.getStorageServiceName())) {
-                storageProvider = session.getProvider(AvatarStorageProvider.class, userAvatar.getStorage());
-
-                if (storageProvider == null) {
-                    logger.error("Cannot find storage provider: " + userAvatar.getStorage());
-                    return responseInternalServerError(true);
-                }
-            }
-        } else {
-            avatarId = generateAvatarId(realmId, userId);
-        }
-
-        if (storageProvider == null) {
-            logger.error("Cannot find storage provider: " + config.getStorageServiceName());
+        try {
+            avatars.delete(user);
+            return responseJson(Map.of("status", 1));
+        } catch (WebApplicationException ex) {
+            return responseError(ex.getResponse().getStatus(), "avatarDeleteRejected");
+        } catch (Exception ex) {
+            logger.error("Cannot delete avatar", ex);
             return responseInternalServerError(true);
         }
-
-        if (storageProvider.removeAvatar(realmName, userId, avatarId, ConfigService.sizeList.keySet())) {
-            UserAvatarEntity.deleteByUserId(session, userId);
-            user.removeAttribute("avatar");
-            user.removeAttribute("avatarId");
-            return Response.ok().type(MediaType.APPLICATION_JSON).cacheControl(cacheControl).build();
-        }
-        return responseInternalServerError(true);
     }
 
     @GET
     @Path("")
-    public Response getCurrentUserAvatar(@QueryParam("size") String size,
-                                         @QueryParam("format") String format) {
-        boolean isJson = "json".equals(format);
-        if (size == null) {
-            size = config.getDefaultSize();
+    public Response getCurrentUserAvatar(@QueryParam("size") String size, @QueryParam("format") String format) {
+        Response response;
+        try {
+            AuthenticationManager.AuthResult auth = checkUserAuthentication(session);
+            response = auth == null ? ("json".equals(format) ? responseNotAuthorized(true) : getDefaultAvatar(size, format))
+                    : getUserAvatar(auth.user(), size, "json".equals(format));
+        } catch (WebApplicationException ex) {
+            response = responseError(ex.getResponse().getStatus(), "avatarReadRejected");
+        } catch (Exception ex) {
+            logger.error("Cannot read current user avatar", ex);
+            response = responseInternalServerError("json".equals(format));
         }
-
-        AuthenticationManager.AuthResult auth = checkUserAuthentication(session);
-        if (auth == null) {
-            if (isJson) {
-                return responseNotAuthorized(true);
-            } else {
-                return getDefaultAvatar(size, format);
-            }
-        }
-
-        return getUserAvatar(auth.user(), size, isJson);
+        CacheControl cache = new CacheControl();
+        cache.setPrivate(true);
+        cache.setNoStore(true);
+        cache.setNoCache(true);
+        return Response.fromResponse(response).cacheControl(cache).header("Vary", "Cookie, Authorization").build();
     }
 
     @POST
@@ -592,83 +240,120 @@ public class AvatarResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response uploadCurrentUserAvatarImage() {
         AuthenticationManager.AuthResult auth = checkBearerAuthentication(session);
-        if (auth == null) {
-            return responseNotAuthorized(true);
-        }
-
-        UserModel user = auth.user();
-        if (user == null) {
-            return responseNotFound(true);
-        }
-
-        return uploadUserAvatar(user);
+        return auth == null ? responseNotAuthorized(true) : uploadUserAvatar(auth.user());
     }
 
     @GET
     @Path("/default")
     public Response getDefaultAvatar(@QueryParam("size") String size, @QueryParam("format") String format) {
-        if (size == null) {
-            size = config.getDefaultSize();
+        size = config.normalizeSize(size);
+        boolean json = "json".equals(format);
+        if (json) {
+            String url = avatars.defaultUrl(size);
+            return url == null ? responseNotFound(true) : responseJson(Map.of("status", 1, "avatar", url));
         }
-        boolean isJson = "json".equals(format);
-        String realmName = session.getContext().getRealm().getName();
-
-        AvatarStorageProvider storageProvider = getAvatarStorageProvider();
-        if (storageProvider == null) {
-            logger.error("Cannot find storage provider: " + config.getStorageServiceName());
-            return responseInternalServerError(isJson);
-        }
-
-        if (isJson) {
-            String defaultAvatar = config.toExternalUrl(session, storageProvider.getAvatarURL(realmName, "", "", size, true));
-            if (defaultAvatar != null) {
-                Map<String, Object> res = new HashMap<>();
-                res.put("status", 1);
-                res.put("avatar", defaultAvatar);
-                return responseJson(res);
-            }
-        } else {
-            if (config.isAlwaysRedirect()) {
-                if (config.getDefaultAvatar() != null) {
-                    String defaultAvatar = config.toExternalUrl(session,
-                            storageProvider.getAvatarURL(realmName, "", "", size, true));
-                    if (defaultAvatar != null) {
-                        return responseRedirectTo(defaultAvatar, getMaxAge());
-                    }
-                }
-            } else {
-                try {
-                    InputStream stream = storageProvider.
-                            loadAvatarImage(realmName, "", "", size, true);
-                    CacheControl cacheControl = new CacheControl();
-                    cacheControl.setMaxAge(getMaxAge());
-                    if (stream == null) {
-                        return responseNotFound(false);
-                    }
-                    return Response.ok(stream).type("image/png").cacheControl(cacheControl).build();
-                } catch (Exception e) {
-                    logger.error("Get avatar error", e);
-                }
+        if (config.isAlwaysRedirect()) {
+            try (InputStream input = avatars.openDefault(size)) {
+                String url = input == null ? avatars.defaultFallbackUrl() : avatars.defaultUrl(size);
+                return url == null ? responseNotFound(false) : responseRedirectTo(url, maxAge());
+            } catch (IOException ex) {
+                logger.error("Cannot read default avatar", ex);
+                return responseInternalServerError(false);
             }
         }
-        return responseNotFound(isJson);
+        return getDefaultAvatarFile(size);
     }
 
-    private static boolean cannotManageUsers(AdminPermissionEvaluator realmAuth) {
-        return !realmAuth.users().canManage();
+    /** Canonical asset endpoint always serves bytes, avoiding a redirect loop with /default. */
+    @GET
+    @Path("/default.png")
+    public Response getDefaultAvatarFile(@QueryParam("size") String size) {
+        try (InputStream input = avatars.openDefault(config.normalizeSize(size))) {
+            if (input == null) {
+                String fallback = avatars.defaultFallbackUrl();
+                return config.isAlwaysRedirect() && fallback != null
+                        ? responseRedirectTo(fallback, maxAge()) : responseNotFound(false);
+            }
+            byte[] bytes = input.readAllBytes();
+            String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            CacheControl cache = publicCache();
+            Response.ResponseBuilder builder = matchesIfNoneMatch(header("If-None-Match"), digest)
+                    ? Response.notModified() : Response.ok(bytes, "image/png");
+            return builder.tag(digest).cacheControl(cache).build();
+        } catch (IOException | NoSuchAlgorithmException ex) {
+            logger.error("Cannot read default avatar", ex);
+            return responseInternalServerError(false);
+        }
     }
 
-    @Path("")
-    public Object getProviderResource() {
-        AvatarStorageProvider sp = getAvatarStorageProvider();
-        if (sp == null) {
-            throw new jakarta.ws.rs.NotFoundException();
+    private Response serveAvatar(AvatarService.Avatar avatar, String size, boolean immutableUrl) {
+        try {
+            InputStream input = avatar.storage().loadAvatarImage(avatar.location(), size);
+            if (input == null) {
+                return responseNotFound(false);
+            }
+            String etag = avatar.location().avatarId() + "-" + size;
+            Date modified = Date.from(avatar.entity().getUpdateAt().toInstant(ZoneOffset.UTC));
+            String ifNoneMatch = header("If-None-Match");
+            // HTTP dates cannot distinguish replacements within one second on a mutable user URL.
+            boolean notModified = ifNoneMatch != null ? matchesIfNoneMatch(ifNoneMatch, etag)
+                    : immutableUrl && notModifiedSince(header("If-Modified-Since"), modified);
+            if (notModified) {
+                input.close();
+                return Response.notModified(etag).lastModified(modified).cacheControl(publicCache()).build();
+            }
+            try {
+                return Response.ok(input, "image/png").tag(etag).lastModified(modified).cacheControl(publicCache()).build();
+            } catch (RuntimeException ex) {
+                input.close();
+                throw ex;
+            }
+        } catch (IOException ex) {
+            logger.error("Cannot read avatar", ex);
+            return responseInternalServerError(false);
         }
+    }
 
-        Object res = sp.getResource();
-        if (res == null) {
-            throw new jakarta.ws.rs.NotFoundException();
+    private String header(String name) {
+        HttpHeaders headers = session.getContext().getRequestHeaders();
+        return headers == null ? null : headers.getHeaderString(name);
+    }
+
+    private int maxAge() {
+        return Math.max(0, config.getMaxAge());
+    }
+
+    private CacheControl publicCache() {
+        CacheControl cache = new CacheControl();
+        cache.setMaxAge(maxAge());
+        return cache;
+    }
+
+    private static boolean matchesIfNoneMatch(String header, String etag) {
+        if (header == null) {
+            return false;
         }
-        return res;
+        for (String candidate : header.split(",")) {
+            candidate = candidate.trim();
+            if (candidate.startsWith("W/")) {
+                candidate = candidate.substring(2);
+            }
+            if ("*".equals(candidate) || ("\"" + etag + "\"").equals(candidate)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean notModifiedSince(String header, Date modified) {
+        if (header == null) {
+            return false;
+        }
+        try {
+            return modified.getTime() / 1000 <= ZonedDateTime.parse(header, DateTimeFormatter.RFC_1123_DATE_TIME)
+                    .toInstant().getEpochSecond();
+        } catch (DateTimeParseException ex) {
+            return false;
+        }
     }
 }

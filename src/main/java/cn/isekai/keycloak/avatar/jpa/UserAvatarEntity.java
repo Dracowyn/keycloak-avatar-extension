@@ -5,28 +5,36 @@ import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.KeycloakSession;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Objects;
 
 @Entity
-@Table(name = "USER_AVATAR")
+@Table(name = "USER_AVATAR", indexes = @Index(name = "IDX_USER_AVATAR_REALM_AVATAR", columnList = "REALM_ID, AVATAR_ID"))
 public class UserAvatarEntity {
     @Id
-    @Column(name = "USER_ID")
+    @Column(name = "USER_ID", length = 255, nullable = false)
     private String userId;
 
-    @Column(name = "AVATAR_ID")
+    @Column(name = "REALM_ID", length = 255)
+    private String realmId;
+
+    @Version
+    @Column(name = "REVISION", nullable = false)
+    private Long revision;
+
+    @Column(name = "AVATAR_ID", length = 48, nullable = false)
     private String avatarId;
 
     @Column(name = "UPDATE_AT", nullable = false)
     private LocalDateTime updateAt;
 
-    @Column(name = "STORAGE")
+    @Column(name = "STORAGE", length = 20, nullable = false)
     private String storage;
 
-    @Column(name = "FALLBACK_URL")
+    @Column(name = "FALLBACK_URL", length = 1000)
     private String fallbackURL;
 
-    @Column(name = "E_TAG")
+    @Column(name = "E_TAG", length = 48)
     private String eTag;
 
     public String getUserId() {
@@ -35,6 +43,18 @@ public class UserAvatarEntity {
 
     public void setUserId(String userId) {
         this.userId = userId;
+    }
+
+    public String getRealmId() {
+        return realmId;
+    }
+
+    public void setRealmId(String realmId) {
+        this.realmId = realmId;
+    }
+
+    public Long getRevision() {
+        return revision;
     }
 
     public String getAvatarId() {
@@ -106,20 +126,46 @@ public class UserAvatarEntity {
         return getEntityManager(session).find(UserAvatarEntity.class, userId);
     }
 
-    public static boolean save(KeycloakSession session, UserAvatarEntity entity) {
-        // merge() inserts new entities and updates existing ones in a single call,
-        // eliminating the find-then-persist race window between two concurrent uploads.
-        getEntityManager(session).merge(entity);
-        return true;
+    public static UserAvatarEntity findByAvatarId(KeycloakSession session, String realmId, String avatarId) {
+        List<UserAvatarEntity> entities = getEntityManager(session).createQuery(
+                        "select avatar from UserAvatarEntity avatar where avatar.realmId = :realmId and avatar.avatarId = :avatarId",
+                        UserAvatarEntity.class)
+                .setParameter("realmId", realmId)
+                .setParameter("avatarId", avatarId)
+                .setMaxResults(1)
+                .getResultList();
+        return entities.isEmpty() ? null : entities.getFirst();
     }
 
-    public static boolean deleteByUserId(KeycloakSession session, String userId) {
-        UserAvatarEntity entity = findByUserId(session, userId);
-        if (entity == null) {
-            return true;
-        }
+    public static List<UserAvatarEntity> findByRealmId(KeycloakSession session, String realmId) {
+        return getEntityManager(session).createQuery(
+                        "select avatar from UserAvatarEntity avatar where avatar.realmId = :realmId",
+                        UserAvatarEntity.class)
+                .setParameter("realmId", realmId)
+                .getResultList();
+    }
 
-        getEntityManager(session).remove(entity);
-        return true;
+    public static void save(KeycloakSession session, UserAvatarEntity entity) {
+        EntityManager entityManager = getEntityManager(session);
+        if (!entityManager.contains(entity)) {
+            if (entity.getRevision() != null) {
+                throw new IllegalArgumentException("Avatar updates must use the managed entity loaded in this transaction");
+            }
+            entityManager.persist(entity);
+        }
+        entityManager.flush();
+    }
+
+    public static void deleteByUserId(KeycloakSession session, String userId) {
+        EntityManager entityManager = getEntityManager(session);
+        UserAvatarEntity entity = entityManager.find(UserAvatarEntity.class, userId);
+        if (entity != null) {
+            entityManager.remove(entity);
+        }
+        entityManager.flush();
+    }
+
+    public static void flush(KeycloakSession session) {
+        getEntityManager(session).flush();
     }
 }

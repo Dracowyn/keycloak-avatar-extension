@@ -1,5 +1,6 @@
 package cn.isekai.keycloak.avatar.spi.impl;
 
+import cn.isekai.keycloak.avatar.service.AvatarLifecycle;
 import cn.isekai.keycloak.avatar.spi.ConfigService;
 import cn.isekai.keycloak.avatar.spi.ConfigServiceProviderFactory;
 import org.keycloak.Config;
@@ -20,7 +21,9 @@ public class ConfigServiceProviderFactoryImpl implements ConfigServiceProviderFa
     }
 
     @Override
-    public void postInit(KeycloakSessionFactory keycloakSessionFactory) { }
+    public void postInit(KeycloakSessionFactory keycloakSessionFactory) {
+        AvatarLifecycle.register(keycloakSessionFactory);
+    }
 
     @Override
     public void close() {

@@ -16,8 +16,8 @@ cp target/avatar-extension-*.jar $KEYCLOAK_HOME/providers/
 
 - All `org.keycloak.*` dependencies are `provided` scope — they come from the host Keycloak runtime, never bundle them.
 - The build uses `<proc>none</proc>` (annotation processing off) and a `maven-clean-plugin` execution bound to the `package` phase that deletes `target/classes`, `generated-sources`, etc., leaving **only the JAR** among the *main-code* build outputs in `target/`. Don't expect compiled main classes to survive a `package` run. (The clean-plugin fileset was not extended to cover test outputs, so `target/test-classes` and `target/surefire-reports` from the `test` phase still persist alongside the JAR.)
-- Unit tests exist under `src/test/java` using JUnit 5 (`org.junit.jupiter:junit-jupiter`, wired via `maven-surefire-plugin`). Run them with `mvn test`. Coverage is limited to pure-logic classes that don't need a live `KeycloakSession` (`FSAvatarStorageConfig`, `AvatarCropParams`, `ImageUtils`, `ConfigService#toExternalUrl`'s session-independent branches, `AvatarResource#isValidAvatarId`) — `Config.Scope` is stubbed with a hand-written map-backed implementation (`cn.isekai.keycloak.avatar.testutil.MapConfigScope`) rather than Mockito, since it's a plain interface. There is still no integration/E2E suite exercising a running Keycloak server.
-- Lombok was removed (commit 6bd3e18); the `lombok.version` property in `pom.xml` is vestigial. Do not reintroduce Lombok — write plain getters/setters to match the existing style.
+- Tests under `src/test/java` use JUnit Jupiter (`org.junit.jupiter:junit-jupiter`, currently 6.x) through Surefire. `mvn test` covers pure image/config logic, real filesystem operations, and real Hibernate/H2 transactions for upload conflicts, rollback, migration and lifecycle cleanup. Host Keycloak session/model boundaries use hand-written adapters; H2 and Jersey response runtime dependencies are test-only. There is no permanent live-Keycloak E2E suite; an isolated Keycloak 26.7.0 upgrade smoke was exercised for the 1.5.0 cutover.
+- Do not reintroduce Lombok — write plain getters/setters to match the existing style.
 
 ## Architecture: everything is a Keycloak SPI
 
@@ -25,7 +25,7 @@ The extension registers providers through `src/main/resources/META-INF/services/
 
 **Custom SPIs** (declared in `META-INF/services/org.keycloak.provider.Spi`):
 
-- **`avatar-provider`** → `ConfigService` (in `spi/`). A **singleton config holder**. `ConfigServiceProviderFactoryImpl` (id `config`) builds one `ConfigService` from `Config.Scope` at `init()` and returns that same instance from every `create()`. Fetch it anywhere with `session.getProvider(ConfigService.class)`. It also resolves the active storage backend by name and owns `toExternalUrl()` (see below).
+- **`avatar-provider`** → `ConfigService` (in `spi/`). A singleton validated config holder and JVM-wide upload semaphore. `ConfigServiceProviderFactoryImpl` (id `config`) initializes it once and registers `AvatarLifecycle` provider-event hooks. Fetch it with `session.getProvider(ConfigService.class)`. It resolves the default backend and owns `toExternalUrl()`.
 - **`avatar-storage`** (internal) → `AvatarStorageProvider` (in `storage/`). The pluggable storage backend. Only implementation today is `FSAvatarStorageProviderFactory` (id `file`, filesystem). This is the primary extension point.
 
 **Standard Keycloak SPIs implemented:**
@@ -46,22 +46,22 @@ Full key/default tables are in [README.md](README.md#配置) — consult it rath
 ### Key cross-cutting flows (require reading several files)
 
 - **URL building — `ConfigService.toExternalUrl()`.** Storage providers return *relative* paths or raw URLs; this method is the single choke point that turns them into the absolute URL returned to clients. If `publicBaseUrl` (alias `cdnUrl`) is set it takes precedence; otherwise the current Keycloak request base URI is used. REST JSON, direct-file, and OIDC claim URLs all pass through it — change URL behavior here, not in each caller.
-- **Deterministic avatar IDs — `AvatarResource.generateAvatarId()`.** `md5(realmId + userId)` formatted as four hyphenated 8-char segments. Same user always maps to the same avatarId, so paths are stable and don't require a DB lookup to construct.
-- **Storage routing & fallback.** Each `UserAvatarEntity` row records the `storage` provider id that saved it plus a `fallbackURL`. Reads (`getUserAvatar`, `AvatarMapper`) route to that provider even if the *default* `storageService` has since changed; if the recorded provider is missing they fall back to `fallbackURL`. Keep this routing intact when touching read paths.
-- **Upload pipeline.** `AvatarResource.uploadUserAvatar` → re-encode to PNG via `ImageIO` → `AvatarStorageProviderAbstract.saveOriginalAvatarImage` (crop once, then resize to every entry in `ConfigService.sizeList`) → per-size `saveAvatarImage` → persist `UserAvatarEntity` + set user attributes `avatarId` / `avatar` (falls back to the literal `"provided"` if the URL exceeds the 255-char user-attribute limit).
-- **FS path vs. URL split — `FSAvatarStorageConfig`.** The `route` template is used for **both** the on-disk path (`root` + route) and the public URL (`baseurl` + route). Disk location and public URL are decoupled only through these two prefixes; editing one template affects both.
+- **Immutable avatar generations — `AvatarService`.** A new UUID avatarId is allocated for each upload. `USER_AVATAR` is authoritative; attributes are projections only. All sizes are written before the managed row is updated/flushed with `@Version`. Rollback removes only the new generation; successful commit retires the previous generation. Never restore stable-path overwrite or blind `merge()` updates.
+- **Storage routing & fallback.** REST and OIDC share `AvatarService`, route to the row's recorded provider, and apply `toExternalUrl()` to fallback URLs. Canonical content endpoints query the active realm/avatar record and return 503 rather than recursively redirecting if the provider is missing. OIDC only resolves metadata/URLs, never filesystem existence.
+- **Upload pipeline.** `AvatarResource` → `AvatarService` admission/transaction coordination → `AvatarImageProcessor.read` bounded bytes and dimension/pixel checks, decode once → crop once and produce six PNG sizes → atomic no-overwrite storage writes → persist pointer and user attribute projections. The caller owns input streams; HTTP serving closes returned streams.
+- **FS layout — `FSAvatarStorageConfig`.** New content lives at `root/.avatar-versions/{realmId}/avatar/{avatarId}/avatar-{size}.png`; public URLs use the current realm name. `route` is migration-only; default assets remain configurable. The reserved namespace prevents legacy realm-name paths aliasing new realm-ID paths. Hard-link publication requires supported, trusted filesystem directories.
+- **Migration/lifecycle — `AvatarLifecycle`.** PostMigrationEvent migrates legacy rows/files under a pessimistic row lock, confirming realm ownership with scoped username lookup as well as ID. Copies survive rollback; sources are removed only after commit. User/realm removal schedules postcommit file cleanup. Startup reaps unreferenced versions older than 24 hours for existing realms, skipping backends with unresolved legacy records. No background timer; see README for operational cleanup limits and stop-all-nodes upgrade procedure.
 
 ### Auth model (in `AvatarResource`)
 
 - Read by user-id / username / direct file: **public**, no auth.
-- `GET /avatar` (current-user read): authenticated via `checkUserAuthentication` — identity cookie first, then bearer token.
-- `POST /avatar` (current-user upload) and all admin write endpoints (upload/delete by user-id or username): **bearer-token-only** via `checkBearerAuthentication` — deliberately does **not** fall back to the identity cookie, since cookies are sent automatically by browsers and are vulnerable to CSRF on state-changing requests. Admin endpoints additionally require `checkAdminAuthentication` **and** `AdminPermissionEvaluator.users().canManage()`.
+- `GET /avatar` (current-user read): identity cookie first, then bearer token. All outcomes use private/no-store/no-cache and Vary Cookie, Authorization.
+- Current-user upload and admin upload/delete are bearer-token-only. Admin endpoints additionally require `AdminAuth` and `AdminPermissionEvaluator.users().canManage()`; never use ambient cookies for writes.
 
 ## Conventions & gotchas
 
-- **JAX-RS resource classes need a public no-arg constructor** (`AvatarResource`, `FSAvatarResource`) — the comment "to fix Unsatisfied dependency problem on quarkus" is load-bearing; RESTEasy/Quarkus instantiates them. Keep it.
+- **`AvatarResource` needs a public no-arg constructor** for RESTEasy/Quarkus discovery. The old `FSAvatarResource` subresource was removed; direct/default content is served through the main resource.
 - `beans.xml` excludes the whole `cn.isekai.keycloak.avatar.*` package from CDI scanning — these are Keycloak providers, not CDI beans.
-- `md5()` in `ResUtils` is used only for id/ETag derivation, **not** security.
 - Response helpers live in `ResUtils` (`responseJson`, `responseNotFound`, `responseBadRequest`, etc.). JSON error bodies carry the **real** HTTP status code (not a fixed 200) plus `error`/`errormsg`. Use these helpers for new endpoints rather than hand-building `Response`.
 - Available sizes are the fixed `ConfigService.sizeList` map (`xs`..`xxl`); unknown sizes fall back to `defaultSize`.
 
@@ -69,7 +69,7 @@ Full key/default tables are in [README.md](README.md#配置) — consult it rath
 
 This is the intended main extension path (note the commented-out MinIO dependency in `pom.xml`):
 
-1. Implement `AvatarStorageProvider` — extend `AvatarStorageProviderAbstract` to reuse the crop/resize pipeline, and only implement the raw per-size `saveAvatarImage` / `loadAvatarImage` / URL methods.
+1. Implement `AvatarStorageProvider` using the `AvatarLocation` contract: atomic no-overwrite generation writes, caller-owned input streams, pure URL construction, idempotent deletion, migration and orphan cleanup. Image processing and transactions are centralized in `AvatarImageProcessor` / `AvatarService`; there is no storage abstract base or HTTP resource hook.
 2. Add a factory implementing `AvatarStorageProviderFactory` with a unique `getId()`.
 3. Register the factory in `META-INF/services/cn.isekai.keycloak.avatar.storage.AvatarStorageProviderFactory`.
 4. Select it at runtime via `spi-avatar-provider-config-storage-service=<your-id>`.

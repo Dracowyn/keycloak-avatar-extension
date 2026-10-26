@@ -6,9 +6,6 @@ import jakarta.ws.rs.core.CacheControl;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -32,6 +29,15 @@ public class ResUtils {
                     .type(MediaType.APPLICATION_JSON)
                     .build();
         }
+    }
+
+    public static Response responseError(int status, String error) {
+        Response.Status responseStatus = Response.Status.fromStatusCode(status);
+        if (responseStatus == null) {
+            responseStatus = Response.Status.INTERNAL_SERVER_ERROR;
+        }
+        return responseJson(responseStatus, Map.of("status", responseStatus.getStatusCode(),
+                "error", responseStatus.getReasonPhrase(), "errormsg", error));
     }
 
     public static Response responseBadRequest(boolean isJson) {
@@ -98,32 +104,9 @@ public class ResUtils {
         }
     }
 
-    public static Response responseRedirectTo(String url) {
-        return Response.status(Response.Status.FOUND).header("Location", url).build();
-    }
-
     public static Response responseRedirectTo(String url, int maxAge) {
         CacheControl cacheControl = new CacheControl();
         cacheControl.setMaxAge(Math.max(0, maxAge));
         return Response.status(Response.Status.FOUND).header("Location", url).cacheControl(cacheControl).build();
-    }
-
-    public static String bin2hex(byte[] input) {
-        BigInteger bigInt = new BigInteger(1, input);
-        StringBuilder hashText = new StringBuilder(bigInt.toString(16));
-        while (hashText.length() < 32) {
-            hashText.insert(0, "0");
-        }
-        return hashText.toString();
-    }
-
-    public static String md5(String input) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("MD5");
-            md.update(input.getBytes(StandardCharsets.UTF_8));
-            return bin2hex(md.digest());
-        } catch (Exception e) {
-            return null;
-        }
     }
 }

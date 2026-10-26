@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<databaseChangeLog xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+    <changeSet author="isekai" id="user-avatar-1.5-versioned-storage">
+        <modifyDataType tableName="USER_AVATAR" columnName="USER_ID" newDataType="VARCHAR(255)"/>
+        <addColumn tableName="USER_AVATAR">
+            <!-- Null identifies records whose files still need the startup migration. -->
+            <column name="REALM_ID" type="VARCHAR(255)"/>
+            <column name="REVISION" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <dropIndex tableName="USER_AVATAR" indexName="IDX_USER_AVATAR_AVATAR_ID"/>
+        <createIndex tableName="USER_AVATAR" indexName="IDX_USER_AVATAR_REALM_AVATAR">
+            <column name="REALM_ID"/>
+            <column name="AVATAR_ID"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

@@ -7,7 +7,9 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.provider.Provider;
 
 import java.net.URI;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Semaphore;
 
 public class ConfigService implements Provider {
     private static final Logger logger = Logger.getLogger(ConfigService.class);
@@ -28,14 +30,37 @@ public class ConfigService implements Provider {
     private final boolean alwaysRedirect;
     private final String defaultSize;
     private final String publicBaseUrl;
+    private final int maxUploadBytes;
+    private final long maxImagePixels;
+    private final int maxConcurrentUploads;
+    private final Semaphore uploadPermits;
 
     private final String storageServiceName;
 
     public ConfigService(Config.Scope scope) {
         this.maxAge = scope.getInt("maxAge", MAX_AGE);
+        if (maxAge < 0) {
+            throw new IllegalArgumentException("maxAge must not be negative");
+        }
         this.defaultAvatar = scope.get("defaultAvatar", "/");
         this.alwaysRedirect = scope.getBoolean("alwaysRedirect", false);
-        this.defaultSize = scope.get("defaultSize", "lg");
+        this.defaultSize = scope.get("defaultSize", "lg").trim().toLowerCase(Locale.ROOT);
+        if (!sizeList.containsKey(defaultSize)) {
+            throw new IllegalArgumentException("defaultSize must be one of " + sizeList.keySet());
+        }
+        this.maxUploadBytes = scope.getInt("maxUploadBytes", 5 * 1024 * 1024);
+        if (maxUploadBytes <= 0 || maxUploadBytes == Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("maxUploadBytes must be between 1 and " + (Integer.MAX_VALUE - 1));
+        }
+        this.maxImagePixels = scope.getLong("maxImagePixels", 16_777_216L);
+        if (maxImagePixels <= 0) {
+            throw new IllegalArgumentException("maxImagePixels must be positive");
+        }
+        this.maxConcurrentUploads = scope.getInt("maxConcurrentUploads", 2);
+        if (maxConcurrentUploads <= 0) {
+            throw new IllegalArgumentException("maxConcurrentUploads must be positive");
+        }
+        this.uploadPermits = new Semaphore(maxConcurrentUploads);
         String configuredPublicBaseUrl = scope.get("publicBaseUrl");
         if (configuredPublicBaseUrl == null || configuredPublicBaseUrl.isBlank()) {
             configuredPublicBaseUrl = scope.get("cdnUrl");
@@ -62,6 +87,34 @@ public class ConfigService implements Provider {
 
     public String getDefaultSize() {
         return defaultSize;
+    }
+
+    public String normalizeSize(String size) {
+        if (size == null) {
+            return defaultSize;
+        }
+        String normalized = size.trim().toLowerCase(Locale.ROOT);
+        return sizeList.containsKey(normalized) ? normalized : defaultSize;
+    }
+
+    public int getMaxUploadBytes() {
+        return maxUploadBytes;
+    }
+
+    public long getMaxImagePixels() {
+        return maxImagePixels;
+    }
+
+    public int getMaxConcurrentUploads() {
+        return maxConcurrentUploads;
+    }
+
+    public boolean tryAcquireUpload() {
+        return uploadPermits.tryAcquire();
+    }
+
+    public void releaseUpload() {
+        uploadPermits.release();
     }
 
     public String getPublicBaseUrl() {

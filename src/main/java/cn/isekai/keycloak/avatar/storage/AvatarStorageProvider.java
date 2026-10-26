@@ -2,99 +2,36 @@ package cn.isekai.keycloak.avatar.storage;
 
 import org.keycloak.provider.Provider;
 
+import java.io.IOException;
 import java.io.InputStream;
-import java.util.Map;
+import java.time.Instant;
+import java.util.Set;
 
-/**
- * 头像存储提供者
- */
+/** Storage operations only; image processing, transactions and HTTP belong to callers. */
 public interface AvatarStorageProvider extends Provider {
+    /** Atomically publishes a new size without replacing existing bytes. The caller owns input. */
+    void saveAvatarImage(AvatarLocation location, InputStream input, String size) throws IOException;
 
-    /**
-     * 判断头像是否存在
-     *
-     * @param realmName   realm name
-     * @param userId      user id
-     * @param avatarId    avatar id
-     * @param defaultSize default size
-     * @return true if the avatar exists
-     */
-    boolean hasAvatar(String realmName, String userId, String avatarId, String defaultSize);
+    /** Returns null when absent. The caller closes the returned stream. */
+    InputStream loadAvatarImage(AvatarLocation location, String size) throws IOException;
 
-    /**
-     * 保存头像
-     *
-     * @param realmName realm name
-     * @param userId    user id
-     * @param avatarId  avatar id
-     * @param input     input stream
-     * @param size      size
-     * @return true if the avatar is saved
-     */
-    boolean saveAvatarImage(String realmName, String userId, String avatarId, InputStream input, String size);
+    /** Idempotent; attempts every size even if an individual deletion fails. */
+    void removeAvatar(AvatarLocation location) throws IOException;
 
-    /**
-     * 保存头像
-     *
-     * @param realmName  realm name
-     * @param userId     user id
-     * @param avatarId   avatar id
-     * @param input      input stream
-     * @param cropParams crop params
-     * @param sizeList   size list
-     * @return true if the avatar is saved
-     */
-    boolean saveOriginalAvatarImage(String realmName, String userId, String avatarId, InputStream input,
-                                    AvatarCropParams cropParams, Map<String, Integer> sizeList);
+    /** Pure URL construction; size may be the literal "%s" template. */
+    String getAvatarURL(AvatarLocation location, String size);
 
-    /**
-     * 加载头像
-     *
-     * @param realmName       realm name
-     * @param userId          user id
-     * @param avatarId        avatar id
-     * @param size            size
-     * @param fallbackDefault fallback default
-     * @return input stream
-     */
-    InputStream loadAvatarImage(String realmName, String userId, String avatarId, String size, boolean fallbackDefault);
+    InputStream loadDefaultAvatar(String realmName, String size) throws IOException;
 
-    /**
-     * 获取头像URL
-     *
-     * @param realmName       realm name
-     * @param userId          user id
-     * @param avatarId        avatar id
-     * @param size            size
-     * @param fallbackDefault fallback default
-     * @return avatar url
-     */
-    String getAvatarURL(String realmName, String userId, String avatarId, String size, boolean fallbackDefault);
+    /** Pure URL construction; no asset existence check. */
+    String getDefaultAvatarURL(String realmName, String size);
 
-    /**
-     * 获取头像URL模板
-     *
-     * @param realmName realm name
-     * @param userId    user id
-     * @param avatarId  avatar id
-     * @return avatar url template
-     */
-    String getAvatarURLTemplate(String realmName, String userId, String avatarId);
+    /** Copies legacy files without removing originals; missing sizes are tolerated. */
+    void migrateLegacyAvatar(AvatarLocation location) throws IOException;
 
-    /**
-     * 删除头像
-     *
-     * @param realmName realm name
-     * @param userId    user id
-     * @param avatarId  avatar id
-     * @param sizeList  size list
-     * @return true if the avatar is removed
-     */
-    boolean removeAvatar(String realmName, String userId, String avatarId, Iterable<String> sizeList);
+    /** Called only after migration has committed. */
+    void removeLegacyAvatar(AvatarLocation location) throws IOException;
 
-    /**
-     * 获取资源
-     * @return resource
-     */
-    Object getResource();
+    /** Removes only inactive, old generation directories from the new layout. */
+    void removeOrphans(String realmId, Set<String> activeAvatarIds, Instant olderThan) throws IOException;
 }
