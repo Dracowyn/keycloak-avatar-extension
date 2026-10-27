@@ -9,9 +9,16 @@ Keycloak，可通过 REST API 和 Token Claim 使用头像信息。
 ## 运行环境
 
 - Java 21
-- Keycloak 26.x（当前基于 26.7.0 构建）
+- Keycloak 26.x（当前基于 26.8.1 构建）
 
-> `org.keycloak.*` 依赖均为 `provided` scope，由宿主 Keycloak 运行时提供。请确保部署的 Keycloak 版本不低于构建所用版本（当前 26.7.0）。
+> `org.keycloak.*` 依赖均为 `provided` scope，由宿主 Keycloak 运行时提供。请确保部署的 Keycloak 版本不低于构建所用版本（当前 26.8.1）。
+
+## 1.5.1 更新说明
+
+- 构建基线升级至 Keycloak 26.8.1，Java 要求仍为 21；升级部署时同步更新宿主 Keycloak。
+- 更新 JUnit、H2、Jersey、Compiler 和 Surefire，并补齐独立 Hibernate 测试的 Byte Buddy 依赖；测试依赖不打入插件 JAR。
+- 保留 `JpaEntityProvider.getEntities()` 的实现和编译警告：Keycloak 26.8.1 将其标记为待移除，但仍声明为必须实现的抽象方法，没有替代接口。生产运行时忽略此方法；provider 仍负责提供 Liquibase changelog。本版未抑制警告，也不宣称已移除弃用 API。
+- 从 1.5.0 升级不新增数据库 changeset 或存储布局变更；从旧版本升级仍需停止全部节点并遵循下方迁移说明。
 
 ## 功能特性
 
@@ -337,6 +344,8 @@ cp target/avatar-extension-{version}.jar $KEYCLOAK_HOME/providers/
 ### 验证
 
 `mvn test` 包含真实文件系统及 Hibernate/H2 事务回归，覆盖替换失败、回滚、并发版本冲突、迁移、用户/realm 删除、缓存和图像限制。它不替代目标数据库、共享文件系统和多节点环境的部署验证。
+
+依赖更新已在 Java 21 / Keycloak 26.8.1 上完成隔离实例验证：启动与建表、Bearer 上传、六种 PNG 尺寸读取、OIDC `picture` / `picture_set`、同 realm 管理员替换与删除，以及提交后的旧文件清理。全部 83 项测试通过。测试使用 JUnit 6.1.3、H2 2.5.252、Jersey 3.1.12 和 Byte Buddy 1.18.16；Byte Buddy 显式补齐独立 Hibernate 测试所需的字节码运行时，Jersey 保持与宿主 Jakarta REST 3.1 兼容。这些测试依赖均不打入插件 JAR。
 
 ## 兼容性说明
 
