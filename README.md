@@ -46,9 +46,11 @@ Keycloak，可通过 REST API 和 Token Claim 使用头像信息。
 | `maxUploadBytes` | `int` | 单张上传文件的字节上限 | `5242880`（5 MiB） |
 | `maxImagePixels` | `long` | 解码前检查的总像素上限；单边同时不得超过 8192 | `16777216` |
 | `maxConcurrentUploads` | `int` | 每个 Keycloak JVM 同时处理的头像上传数，超出立即返回 429 | `2` |
+| `allowedWriteClients` | `string` | 允许为当前用户上传头像的签发客户端（令牌 `azp`），逗号分隔、精确匹配、区分大小写，不支持通配符。只约束当前用户上传，不影响管理员接口。写成 `,` 表示全部拒绝（等号后留空会被 Keycloak 当作未配置，回到默认值） | `account-console` |
 
 说明：
 
+- `allowedWriteClients` 的完整键名是 `spi-avatar-provider-config-allowed-write-clients`。用自建前端或其他客户端调用当前用户上传时，要把该客户端的 clientId 加进来，否则返回 403。
 - `publicBaseUrl` 适合放 CDN 域名、网关域名或反向代理后的统一公网入口，例如 `https://cdn.example.com`。
 - 如果设置了 `publicBaseUrl`，REST、OIDC 以及 `alwaysRedirect=true` 时的重定向地址都会优先使用它。
 - 兼容别名：`cdnUrl`。
@@ -182,7 +184,7 @@ Content-Type: multipart/form-data
 
 #### 当前用户上传
 
-需要提供有效的 Bearer token（不接受身份 Cookie）。
+需要提供有效的 Bearer token（不接受身份 Cookie），且令牌必须由 `allowedWriteClients` 中的客户端签发（默认只有 `account-console`）。同一 realm 里其他客户端为该用户签的令牌一律返回 403，响应与未登录相同。这里不用 audience 或角色校验，因为默认配置下新建客户端的令牌同样带 `aud=account` 和 `manage-account`，区分不了客户端。
 
 ```http
 POST /realms/{realm}/avatar

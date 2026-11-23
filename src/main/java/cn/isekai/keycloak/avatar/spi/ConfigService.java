@@ -7,9 +7,12 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.provider.Provider;
 
 import java.net.URI;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Semaphore;
+import java.util.stream.Collectors;
 
 public class ConfigService implements Provider {
     private static final Logger logger = Logger.getLogger(ConfigService.class);
@@ -24,6 +27,7 @@ public class ConfigService implements Provider {
     );
 
     private static final int MAX_AGE = 1800;
+    private static final Set<String> DEFAULT_ALLOWED_WRITE_CLIENTS = Set.of("account-console");
 
     private final int maxAge;
     private final String defaultAvatar;
@@ -34,6 +38,7 @@ public class ConfigService implements Provider {
     private final long maxImagePixels;
     private final int maxConcurrentUploads;
     private final Semaphore uploadPermits;
+    private final Set<String> allowedWriteClients;
 
     private final String storageServiceName;
 
@@ -66,7 +71,23 @@ public class ConfigService implements Provider {
             configuredPublicBaseUrl = scope.get("cdnUrl");
         }
         this.publicBaseUrl = configuredPublicBaseUrl;
+        this.allowedWriteClients = parseAllowedWriteClients(scope.get("allowedWriteClients"));
         this.storageServiceName = scope.get("storageService", "file");
+    }
+
+    /** Exact clientIds only (no wildcards). An explicit value that lists no client fails closed. */
+    private static Set<String> parseAllowedWriteClients(String configured) {
+        if (configured == null) {
+            return DEFAULT_ALLOWED_WRITE_CLIENTS;
+        }
+        Set<String> clients = Arrays.stream(configured.split(","))
+                .map(String::trim)
+                .filter(client -> !client.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
+        if (clients.isEmpty()) {
+            logger.error("allowedWriteClients is set but lists no client; all current-user avatar writes will be rejected");
+        }
+        return clients;
     }
 
     public AvatarStorageProvider getStorageService(KeycloakSession session) {
@@ -119,6 +140,11 @@ public class ConfigService implements Provider {
 
     public String getPublicBaseUrl() {
         return publicBaseUrl;
+    }
+
+    /** Immutable set of clientIds whose tokens (azp) may perform current-user writes; empty rejects all. */
+    public Set<String> getAllowedWriteClients() {
+        return allowedWriteClients;
     }
 
     public String getStorageServiceName() {

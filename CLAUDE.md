@@ -38,7 +38,7 @@ The extension registers providers through `src/main/resources/META-INF/services/
 
 Config is passed by Keycloak as SPI scopes, keyed by `spi-<spi-name>-<provider-id>-<key>`:
 
-- `spi-avatar-provider-config-*` → `ConfigService` (e.g. `defaultSize`, `alwaysRedirect`, `publicBaseUrl`, `maxAge`, `storageService`)
+- `spi-avatar-provider-config-*` → `ConfigService` (e.g. `defaultSize`, `alwaysRedirect`, `publicBaseUrl`, `maxAge`, `storageService`, `allowedWriteClients`)
 - `spi-avatar-storage-file-*` → `FSAvatarStorageConfig` (e.g. `root`, `route`, `baseurl`, `default-avatar`)
 
 Full key/default tables are in [README.md](README.md#配置) — consult it rather than duplicating here.
@@ -56,7 +56,7 @@ Full key/default tables are in [README.md](README.md#配置) — consult it rath
 
 - Read by user-id / username / direct file: **public**, no auth.
 - `GET /avatar` (current-user read): identity cookie first, then bearer token. All outcomes use private/no-store/no-cache and Vary Cookie, Authorization.
-- Current-user upload and admin upload/delete are bearer-token-only. Admin endpoints additionally require `AdminAuth` and `AdminPermissionEvaluator.users().canManage()`; never use ambient cookies for writes.
+- Current-user upload and admin upload/delete are bearer-token-only. Current-user upload additionally requires the token's `azp` to be in `allowedWriteClients` (default `account-console`); audience/role checks cannot distinguish clients because new full-scope clients also get `aud=account` + `manage-account`. Admin endpoints are not subject to that list. Admin endpoints additionally require `AdminAuth` and `AdminPermissionEvaluator.users().canManage()`; never use ambient cookies for writes.
 
 ## Conventions & gotchas
 

@@ -1,11 +1,45 @@
 package cn.isekai.keycloak.avatar.rest;
 
+import cn.isekai.keycloak.avatar.spi.ConfigService;
+import cn.isekai.keycloak.avatar.testutil.MapConfigScope;
 import org.junit.jupiter.api.Test;
+import org.keycloak.representations.AccessToken;
+
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AvatarResourceTest {
+
+    private static AccessToken tokenIssuedFor(String azp) {
+        AccessToken token = new AccessToken();
+        token.issuedFor(azp);
+        // Every full-scope client in the realm receives aud=account, so audience must not grant writes.
+        token.audience("account");
+        return token;
+    }
+
+    @Test
+    void currentUserWriteRejectsTokenNotIssuedToAllowedClient() {
+        Set<String> defaults = new ConfigService(new MapConfigScope()).getAllowedWriteClients();
+
+        assertFalse(AvatarResource.isAllowedWriteClient(tokenIssuedFor("third-party-app"), defaults));
+        assertFalse(AvatarResource.isAllowedWriteClient(tokenIssuedFor("Account-Console"), defaults));
+        assertFalse(AvatarResource.isAllowedWriteClient(tokenIssuedFor(null), defaults));
+        assertFalse(AvatarResource.isAllowedWriteClient(tokenIssuedFor("account-console"), Set.of()));
+    }
+
+    @Test
+    void currentUserWriteAcceptsTokenIssuedToAllowedClient() {
+        Set<String> defaults = new ConfigService(new MapConfigScope()).getAllowedWriteClients();
+        Set<String> configured = new ConfigService(new MapConfigScope()
+                .set("allowedWriteClients", "custom-account")).getAllowedWriteClients();
+
+        assertTrue(AvatarResource.isAllowedWriteClient(tokenIssuedFor("account-console"), defaults));
+        assertTrue(AvatarResource.isAllowedWriteClient(tokenIssuedFor("custom-account"), configured));
+        assertFalse(AvatarResource.isAllowedWriteClient(tokenIssuedFor("account-console"), configured));
+    }
 
     @Test
     void segmentedEightEightEightEightFormatIsAccepted() {

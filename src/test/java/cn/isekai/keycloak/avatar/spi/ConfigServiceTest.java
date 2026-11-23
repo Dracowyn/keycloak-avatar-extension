@@ -3,6 +3,8 @@ package cn.isekai.keycloak.avatar.spi;
 import cn.isekai.keycloak.avatar.testutil.MapConfigScope;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -99,6 +101,22 @@ class ConfigServiceTest {
         for (String value : new String[]{"", " ", "unknown"}) {
             assertThrows(IllegalArgumentException.class,
                     () -> new ConfigService(new MapConfigScope().set("defaultSize", value)));
+        }
+    }
+
+    @Test
+    void allowedWriteClientsDefaultTrimAndFailClosedWhenBlank() {
+        assertEquals(Set.of("account-console"), new ConfigService(new MapConfigScope()).getAllowedWriteClients());
+
+        Set<String> configured = new ConfigService(new MapConfigScope()
+                .set("allowedWriteClients", " account-console , ,custom-account,")).getAllowedWriteClients();
+        assertEquals(Set.of("account-console", "custom-account"), configured);
+        assertThrows(UnsupportedOperationException.class, () -> configured.add("other"));
+
+        for (String blank : new String[]{"", " ", ",", " , "}) {
+            ConfigService config = assertDoesNotThrow(
+                    () -> new ConfigService(new MapConfigScope().set("allowedWriteClients", blank)), blank);
+            assertTrue(config.getAllowedWriteClients().isEmpty(), "'" + blank + "' must reject all writes");
         }
     }
 

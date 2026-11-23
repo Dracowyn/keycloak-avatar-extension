@@ -10,6 +10,7 @@ import org.keycloak.http.FormPartValue;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.representations.AccessToken;
 import org.keycloak.services.managers.AppAuthManager;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.resources.admin.AdminAuth;
@@ -27,6 +28,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import static cn.isekai.keycloak.avatar.utils.ResUtils.*;
@@ -57,6 +59,28 @@ public class AvatarResource {
     /** Writes never use ambient cookies: accepting them would expose these endpoints to CSRF. */
     private static AuthenticationManager.AuthResult checkBearerAuthentication(KeycloakSession session) {
         return new AppAuthManager.BearerTokenAuthenticator(session).authenticate();
+    }
+
+    /**
+     * Current-user writes: bearer only (see above), and the token's azp must be an allowed write client, so other
+     * clients in the realm cannot change the user's avatar with a token issued to them. Audience and role checks
+     * cannot tell clients apart: on Keycloak 26.8.2 a new full-scope client's token carries aud=account and
+     * manage-account just like account-console's. Admin writes use canManageUsers() and are not subject to this list.
+     */
+    private AuthenticationManager.AuthResult checkUserWriteAuthentication() {
+        AuthenticationManager.AuthResult auth = checkBearerAuthentication(session);
+        if (auth == null || isAllowedWriteClient(auth.token(), config.getAllowedWriteClients())) {
+            return auth;
+        }
+        logger.debugf("Rejected current-user avatar write for user %s: token azp %s is not an allowed write client",
+                auth.user().getId(), auth.token().getIssuedFor());
+        return null;
+    }
+
+    static boolean isAllowedWriteClient(AccessToken token, Set<String> allowedClients) {
+        String azp = token.getIssuedFor();
+        // Immutable sets throw on contains(null), and a token without azp is never allowed.
+        return azp != null && allowedClients.contains(azp);
     }
 
     private boolean canManageUsers() {
@@ -239,7 +263,7 @@ public class AvatarResource {
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
     public Response uploadCurrentUserAvatarImage() {
-        AuthenticationManager.AuthResult auth = checkBearerAuthentication(session);
+        AuthenticationManager.AuthResult auth = checkUserWriteAuthentication();
         return auth == null ? responseNotAuthorized(true) : uploadUserAvatar(auth.user());
     }
 
