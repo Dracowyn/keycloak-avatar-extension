@@ -9,9 +9,16 @@ Keycloak，可通过 REST API 和 Token Claim 使用头像信息。
 ## 运行环境
 
 - Java 21
-- Keycloak 26.x（当前基于 26.8.1 构建）
+- Keycloak 26.x（当前基于 26.8.2 构建）
 
-> `org.keycloak.*` 依赖均为 `provided` scope，由宿主 Keycloak 运行时提供。请确保部署的 Keycloak 版本不低于构建所用版本（当前 26.8.1）。
+> `org.keycloak.*` 依赖均为 `provided` scope，由宿主 Keycloak 运行时提供。请确保部署的 Keycloak 版本不低于构建所用版本（当前 26.8.2）。
+
+## 1.6.0 更新说明
+
+- **不兼容**：当前用户上传 `POST /realms/{realm}/avatar` 只认白名单客户端签发的令牌（按令牌 `azp` 精确匹配）。白名单由新配置项 `spi-avatar-provider-config-allowed-write-clients` 控制，默认只有 Keycloak 自带账户中心 `account-console`；其他客户端的令牌返回 403。用自建前端或其他客户端上传的部署，升级前须把该客户端加入白名单。管理员接口与读取接口不变。
+- 起因：只认 Bearer 时，同一 realm 里任何客户端为用户签的令牌都能替用户改头像。没有改用 audience 或角色校验，因为默认配置下新建客户端的令牌同样带 `aud=account` 和 `manage-account`（Keycloak 26.8.2 实测）。
+- 构建基线升级至 Keycloak 26.8.2（上游安全补丁版本），Java 要求仍为 21。
+- 从 1.5.x 升级不新增数据库 changeset 或存储布局变更。
 
 ## 1.5.1 更新说明
 
